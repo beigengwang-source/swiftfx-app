@@ -347,7 +347,7 @@
     const abs = Math.abs(value);
     if (abs < 10000) return "";
     const sign = value < 0 ? "-" : "";
-    const suffix = unitHint ? ` ${unitHint}` : "";
+    const suffix = unitHint || "";
 
     if (abs >= 1e12) {
       const wy = abs / 1e12;
