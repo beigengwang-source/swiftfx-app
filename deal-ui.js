@@ -1,4 +1,10 @@
-// 极速汇率 (SwiftFX) — Tab 2: KOL/KOC Deal-Desk UI & Cloud OTA Price Sync Controller
+// 极速汇率 (SwiftFX) v2.4 — Tab 2: KOL/KOC Deal-Desk UI, Red/Yellow Dual-Star Selector & Dual-Key Permission Controller
+// Supports:
+//   • Key A (Full Management Access): Full SPU/SKU settlement prices, unit/total gross profit, margins, break-even volume & ROAS
+//   • Key B (Option 2 Strict Desensitized BD Access): Zero settlement prices, zero gross/net profit, zero break-even units;
+//     only outputs Estimated Book ROAS vs Required Target ROAS Line + Feasibility Traffic-Light Verdict
+//   • Red Stars (Domestic CN Top 5/10/15) × Yellow Stars (Selected Country Top 5/10/15)
+//   • Stacked Country Policy Grid (Top) + Local Currency Selector (Bottom) — Zero Horizontal Swiping
 
 (function () {
   const CLOUD_APP_URL = "https://beigengwang-source.github.io/swiftfx-app/";
@@ -9,10 +15,25 @@
   ];
 
   const DEAL_STORAGE_KEYS = {
-    DEAL_FORM: "swiftfx_deal_form_v1",
+    DEAL_FORM: "swiftfx_deal_form_v2",
     TEAM_KEY: "swiftfx_team_key_v1",
-    SYNC_HASH: "swiftfx_catalog_hash_v1",
+    ADMIN_LITE_KEY: "swiftfx_admin_lite_key_v1",
+    SYNC_HASH: "swiftfx_catalog_hash_v2",
     ACTIVE_VIEW: "swiftfx_active_view_v1"
+  };
+
+  const CURRENCY_TO_COUNTRY = {
+    VND: { code: "VN", name: "越南", flag: "🇻🇳" },
+    MYR: { code: "MY", name: "马来", flag: "🇲🇾" },
+    IDR: { code: "ID", name: "印尼", flag: "🇮🇩" },
+    PHP: { code: "PH", name: "菲律宾", flag: "🇵🇭" },
+    SGD: { code: "SG", name: "新加坡", flag: "🇸🇬" },
+    THB: { code: "TH", name: "泰国", flag: "🇹🇭" },
+    INR: { code: "IN", name: "印度", flag: "🇮🇳" },
+    BRL: { code: "BR", name: "巴西", flag: "🇧🇷" },
+    RUB: { code: "RU", name: "俄罗斯", flag: "🇷🇺" },
+    GBP: { code: "GB", name: "英国", flag: "🇬🇧" },
+    USD: { code: "US", name: "通用", flag: "🌐" }
   };
 
   const { CURRENCY_CATALOG, CURRENCY_MAP } = window.FXCatalog;
@@ -27,33 +48,37 @@
   const {
     COUNTRY_CHANNEL_PRESETS,
     calculateKolDeal,
+    calculateKolDealLite,
+    encryptDualPermissionPacks,
     inferProductCategory,
     parseCsvRows,
     parseXlsxBuffer,
     buildCatalogFromRows,
-    rebuildCatalogPayload,
-    encryptCatalogWithPasscode,
     decryptCatalogWithPasscode,
     saveCatalogToDevice,
     loadCatalogFromDevice
   } = window.FXDealEngine;
 
   const dealState = {
-    activeView: "fx", // "fx" | "deal"
+    activeView: "fx",
     catalog: null,
     teamKey: "",
+    adminLiteKey: "",
     syncHash: "",
     isCloudSyncing: false,
     isPublishing: false,
     channelPresetId: "vn_tk",
     targetCurrency: "VND",
-    selectedTitle: "示例标准保护壳系列 (未解锁内部库)",
-    selectedSub: "输入团队口令或点飞书专属链接可解锁全量 SPU 结算价库",
+    selectedTitle: "请先解锁或选择产品系列",
+    selectedSub: "点此从 SPU 产品库中检索带入",
     selectedCode: "DEMO-01",
-    costCny: "85",
+    selectedCnTier: 0,
+    selectedCTiers: {},
+    selectedGuardRef: 95,
+    costCny: "91",
     priceLocalExpr: "890000",
     priceCnyExpr: "",
-    lastEditedPriceSide: "local", // "local" | "cny"
+    lastEditedPriceSide: "local",
     platformFeePct: "22",
     returnCancelPct: "15",
     flatFeeExpr: "300",
@@ -62,7 +87,7 @@
     sampleQty: "1",
     estGrossOrders: "80",
     // SPU Picker state
-    pickerCat: "pm",
+    pickerCat: "hot",
     pickerQuery: "",
     expandedSpuIdx: null,
     // Update Modal tab
@@ -70,13 +95,30 @@
   };
 
   const dEls = {};
+  const accessListeners = [];
+  const viewListeners = [];
+
+  function notifyAccessChanged() {
+    const role = getAccessRole();
+    for (const fn of accessListeners) {
+      try { fn(role, dealState.catalog); } catch (_) {}
+    }
+  }
 
   function cacheDealDom() {
+    dEls.primaryNavSegment = document.getElementById("primaryNavSegment");
     dEls.tabFxBtn = document.getElementById("tabFxBtn");
     dEls.tabDealBtn = document.getElementById("tabDealBtn");
+    dEls.tabVcBtn = document.getElementById("tabVcBtn");
     dEls.fxSubToolbar = document.getElementById("fxSubToolbar");
     dEls.fxWorkspace = document.getElementById("fxWorkspace");
     dEls.dealWorkspace = document.getElementById("dealWorkspace");
+    dEls.vcWorkspace = document.getElementById("vcWorkspace");
+
+    dEls.managerRoleHint = document.getElementById("managerRoleHint");
+    dEls.channelPresetBar = document.getElementById("channelPresetBar");
+    dEls.dealCurrencySelect = document.getElementById("dealCurrencySelect");
+    dEls.currencyLiveRatePill = document.getElementById("currencyLiveRatePill");
 
     dEls.unlockBanner = document.getElementById("unlockBanner");
     dEls.teamKeyQuickInput = document.getElementById("teamKeyQuickInput");
@@ -86,12 +128,12 @@
 
     dEls.selectedSpuBox = document.getElementById("selectedSpuBox");
     dEls.spuTitleText = document.getElementById("spuTitleText");
+    dEls.selectedStarRow = document.getElementById("selectedStarRow");
     dEls.spuSubText = document.getElementById("spuSubText");
+    dEls.costFieldWrap = document.getElementById("costFieldWrap");
     dEls.costCnyInput = document.getElementById("costCnyInput");
     dEls.costLocalHint = document.getElementById("costLocalHint");
 
-    dEls.channelPresetBar = document.getElementById("channelPresetBar");
-    dEls.dealCurrencySelect = document.getElementById("dealCurrencySelect");
     dEls.priceLocalInput = document.getElementById("priceLocalInput");
     dEls.priceLocalMag = document.getElementById("priceLocalMag");
     dEls.priceCnyInput = document.getElementById("priceCnyInput");
@@ -117,6 +159,7 @@
     dEls.spuModal = document.getElementById("spuModal");
     dEls.closeSpuModal = document.getElementById("closeSpuModal");
     dEls.spuSearchInput = document.getElementById("spuSearchInput");
+    dEls.spuStarLegend = document.getElementById("spuStarLegend");
     dEls.spuCatBar = document.getElementById("spuCatBar");
     dEls.spuListContainer = document.getElementById("spuListContainer");
 
@@ -135,10 +178,56 @@
     );
   }
 
+  function getAccessRole() {
+    if (!dealState.catalog) return "none";
+    return dealState.catalog.accessRole === "lite" ? "lite" : "full";
+  }
+
+  function isFullAccess() {
+    return getAccessRole() === "full";
+  }
+
+  function getCurrentCountryInfo() {
+    const preset = COUNTRY_CHANNEL_PRESETS.find((p) => p.id === dealState.channelPresetId);
+    if (preset && preset.countryCode) {
+      const flagMatch = preset.label.match(/^\S+/);
+      return {
+        code: preset.countryCode,
+        name: preset.countryName || preset.countryCode,
+        flag: flagMatch ? flagMatch[0] : "🌍"
+      };
+    }
+    return CURRENCY_TO_COUNTRY[dealState.targetCurrency] || {
+      code: dealState.targetCurrency.slice(0, 2),
+      name: (CURRENCY_MAP[dealState.targetCurrency] && CURRENCY_MAP[dealState.targetCurrency].name) || dealState.targetCurrency,
+      flag: (CURRENCY_MAP[dealState.targetCurrency] && CURRENCY_MAP[dealState.targetCurrency].flag) || "🌍"
+    };
+  }
+
+  function renderStarBadgesHtml(cnTier, cTiers, countryInfo) {
+    const cInfo = countryInfo || getCurrentCountryInfo();
+    const localTier = (cTiers && cTiers[cInfo.code]) || 0;
+    const badges = [];
+
+    if (localTier > 0) {
+      const stars = "★".repeat(localTier);
+      const topLabel = localTier === 3 ? "TOP5" : localTier === 2 ? "TOP10" : "TOP15";
+      badges.push(`<span class="badge-star-local" title="${cInfo.name}本国实盘热销 ${topLabel}">${stars} ${escapeHtml(cInfo.name)}${topLabel}</span>`);
+    }
+
+    if (cnTier > 0) {
+      const stars = "★".repeat(cnTier);
+      const topLabel = cnTier === 3 ? "TOP5" : cnTier === 2 ? "TOP10" : "TOP15";
+      badges.push(`<span class="badge-star-cn" title="国内大盘热销 ${topLabel}">${stars} 国内${topLabel}</span>`);
+    }
+
+    return badges.join("");
+  }
+
   function extractKeyFromInputOrHash(str) {
     if (!str) return "";
     const trimmed = String(str).trim();
-    const match = trimmed.match(/teamkey=([^&#\s]+)/i);
+    const match = trimmed.match(/(?:teamkey|fullkey|roikey)=([^&#\s]+)/i);
     if (match && match[1]) {
       try {
         return decodeURIComponent(match[1]);
@@ -151,8 +240,7 @@
 
   function loadDealPersisted() {
     try {
-      // 1. Check URL hash magic link (#teamkey=...)
-      if (window.location.hash && /teamkey=/i.test(window.location.hash)) {
+      if (window.location.hash && /(?:teamkey|fullkey|roikey)=/i.test(window.location.hash)) {
         const keyFromUrl = extractKeyFromInputOrHash(window.location.hash);
         if (keyFromUrl) {
           localStorage.setItem(DEAL_STORAGE_KEYS.TEAM_KEY, keyFromUrl);
@@ -167,10 +255,14 @@
       const savedKey = localStorage.getItem(DEAL_STORAGE_KEYS.TEAM_KEY) || "";
       const adminPreKey = window.__SWIFTFX_ADMIN_DEFAULT_KEY__ || "";
       dealState.teamKey = savedKey || adminPreKey;
+      dealState.adminLiteKey =
+        localStorage.getItem(DEAL_STORAGE_KEYS.ADMIN_LITE_KEY) ||
+        window.__SWIFTFX_ADMIN_DEFAULT_LITE_KEY__ ||
+        "";
       dealState.syncHash = localStorage.getItem(DEAL_STORAGE_KEYS.SYNC_HASH) || "";
 
       const savedView = localStorage.getItem(DEAL_STORAGE_KEYS.ACTIVE_VIEW);
-      if (savedView === "fx" || savedView === "deal") {
+      if (savedView === "fx" || savedView === "deal" || savedView === "vc") {
         dealState.activeView = savedView;
       }
 
@@ -191,7 +283,10 @@
           selectedTitle: dealState.selectedTitle,
           selectedSub: dealState.selectedSub,
           selectedCode: dealState.selectedCode,
-          costCny: dealState.costCny,
+          selectedCnTier: dealState.selectedCnTier,
+          selectedCTiers: dealState.selectedCTiers,
+          selectedGuardRef: dealState.selectedGuardRef,
+          costCny: isFullAccess() ? dealState.costCny : "",
           priceLocalExpr: dealState.priceLocalExpr,
           platformFeePct: dealState.platformFeePct,
           returnCancelPct: dealState.returnCancelPct,
@@ -205,12 +300,35 @@
     } catch (_) {}
   }
 
+  function applyDefaultProductFromCatalog(cat) {
+    if (!cat) return;
+    if (dealState.selectedCode === "DEMO-01" || (!isFullAccess() && !(dealState.selectedGuardRef > 0))) {
+      // Pick top dual-starred SPU series first!
+      const topSpu =
+        (cat.spuList || []).find((s) => s.cnTier === 3 && s.cTiers && s.cTiers.VN === 3) ||
+        (cat.spuList || [])[0];
+      if (topSpu) {
+        dealState.selectedTitle = topSpu.name;
+        dealState.selectedSub = `${topSpu.cat} · 主力系列`;
+        dealState.selectedCode = topSpu.repSku || `SPU-${topSpu.idx}`;
+        dealState.selectedCnTier = topSpu.cnTier || 0;
+        dealState.selectedCTiers = topSpu.cTiers || {};
+        if (cat.accessRole === "lite") {
+          dealState.selectedGuardRef = topSpu.guardRef || 95;
+          dealState.costCny = "";
+        } else {
+          dealState.costCny = String(topSpu.medP || topSpu.repPrice || 85);
+        }
+      }
+    }
+  }
+
   // Load local catalog (compare timestamps between Mac preload & IndexedDB so newer build always wins)
   async function initCatalogStore() {
     const preloaded =
       window.__SWIFTFX_PRELOADED_CATALOG__ &&
       window.__SWIFTFX_PRELOADED_CATALOG__.schema === "swiftfx-product-pack-v1"
-        ? window.__SWIFTFX_PRELOADED_CATALOG__
+        ? Object.assign({ accessRole: "full" }, window.__SWIFTFX_PRELOADED_CATALOG__)
         : null;
 
     if (preloaded) {
@@ -227,27 +345,20 @@
     } else if (preloaded) {
       saveCatalogToDevice(preloaded).catch(() => {});
     }
-    if (dealState.selectedCode === "DEMO-01" && dealState.catalog && Array.isArray(dealState.catalog.pmSeries) && dealState.catalog.pmSeries.length > 0) {
-      const firstPm = dealState.catalog.pmSeries[2] || dealState.catalog.pmSeries[0];
-      dealState.selectedTitle = firstPm.name;
-      dealState.selectedSub = `PM确认基准价 · ${firstPm.spec || firstPm.cat}`;
-      dealState.selectedCode = firstPm.id;
-      dealState.costCny = String(firstPm.price);
-    }
-    renderCatalogHeaderStatus();
+
+    applyDefaultProductFromCatalog(dealState.catalog);
     renderDealAll();
 
-    // If teamKey is bound, automatically check cloud OTA for newer version!
     if (dealState.teamKey) {
       checkCloudCatalogSync(false);
     }
   }
 
-  // Automatic OTA Cloud Encrypted Price Sync
+  // Dual-Key Cloud OTA Sync (Tries Full Pack first, then Lite Desensitized Pack!)
   async function checkCloudCatalogSync(manual) {
     if (dealState.isCloudSyncing) return;
     if (!dealState.teamKey) {
-      if (manual) window.SwiftFXApp.showToast("请先输入团队授权口令或点飞书专属激活链接");
+      if (manual) window.SwiftFXApp.showToast("请先输入授权密钥或点飞书专属链接");
       return;
     }
 
@@ -257,17 +368,16 @@
     const fetchFn = window.SwiftFXApp.fetchJson;
     let bestMeta = null;
     let bestBase = null;
-
     const bust = Date.now();
+
     for (const base of CLOUD_SYNC_BASES) {
       try {
         const meta = await fetchFn(`${base}/catalog-meta.json?t=${bust}`, 5000);
-        if (meta && meta.schema === "swiftfx-cloud-meta-v1" && meta.hash) {
+        if (meta && (meta.schema === "swiftfx-cloud-meta-v2" || meta.schema === "swiftfx-cloud-meta-v1")) {
           if (!bestMeta || String(meta.updatedAt) > String(bestMeta.updatedAt)) {
             bestMeta = meta;
             bestBase = base;
           }
-          // Raw GitHub is authoritative & instant; break early if found
           if (base.includes("raw.githubusercontent.com")) break;
         }
       } catch (_) {}
@@ -276,56 +386,93 @@
     if (!bestMeta) {
       dealState.isCloudSyncing = false;
       renderCatalogHeaderStatus();
-      if (manual) {
-        window.SwiftFXApp.showToast("暂未连上云端同步源，已使用本地离线结算价库");
-      }
+      if (manual) window.SwiftFXApp.showToast("暂未连上云端同步源，已使用本地缓存库");
       return;
     }
 
-    // Already up to date?
-    if (dealState.catalog && dealState.syncHash === bestMeta.hash && !manual) {
+    const currRole = getAccessRole();
+    const expectedHash =
+      currRole === "lite"
+        ? bestMeta.liteHash
+        : currRole === "full"
+        ? bestMeta.fullHash || bestMeta.hash
+        : null;
+
+    if (dealState.catalog && expectedHash && dealState.syncHash === expectedHash && !manual) {
       dealState.isCloudSyncing = false;
       renderCatalogHeaderStatus();
       return;
     }
 
-    try {
-      const encObj = await fetchFn(`${bestBase}/catalog.enc.json?t=${bust}`, 9000);
-      const encStr = typeof encObj === "string" ? encObj : JSON.stringify(encObj);
-      const decrypted = await decryptCatalogWithPasscode(encStr, dealState.teamKey);
-      dealState.catalog = decrypted;
-      dealState.syncHash = bestMeta.hash;
-      if (dealState.selectedCode === "DEMO-01" && Array.isArray(decrypted.pmSeries) && decrypted.pmSeries.length > 0) {
-        const firstPm = decrypted.pmSeries[2] || decrypted.pmSeries[0];
-        dealState.selectedTitle = firstPm.name;
-        dealState.selectedSub = `系列基准价 · ${firstPm.spec || firstPm.cat}`;
-        dealState.selectedCode = firstPm.id;
-        dealState.costCny = String(firstPm.price);
+    // Never let an older cloud snapshot overwrite a newer locally preloaded/imported catalog during auto-sync!
+    if (
+      !manual &&
+      dealState.catalog &&
+      dealState.catalog.exportedAt &&
+      bestMeta.updatedAt &&
+      new Date(bestMeta.updatedAt).getTime() <= new Date(dealState.catalog.exportedAt).getTime()
+    ) {
+      dealState.isCloudSyncing = false;
+      renderCatalogHeaderStatus();
+      return;
+    }
+
+    // Candidate encrypted endpoints: dual-pack v2 (catalog-full.enc.json & catalog-lite.enc.json) + v1 fallback
+    const candidates = [
+      { file: "catalog-full.enc.json", role: "full", hash: bestMeta.fullHash || bestMeta.hash },
+      { file: "catalog-lite.enc.json", role: "lite", hash: bestMeta.liteHash },
+      { file: "catalog.enc.json", role: "full", hash: bestMeta.hash }
+    ];
+
+    let unlocked = null;
+    let matchedHash = "";
+
+    for (const cand of candidates) {
+      if (!cand.hash) continue;
+      try {
+        const encObj = await fetchFn(`${bestBase}/${cand.file}?t=${bust}`, 8500);
+        const encStr = typeof encObj === "string" ? encObj : JSON.stringify(encObj);
+        const dec = await decryptCatalogWithPasscode(encStr, dealState.teamKey);
+        dec.accessRole = dec.accessRole || cand.role;
+        unlocked = dec;
+        matchedHash = cand.hash;
+        break;
+      } catch (_) {
+        // Key does not match this tier; try next tier!
       }
+    }
+
+    dealState.isCloudSyncing = false;
+
+    if (unlocked) {
+      dealState.catalog = unlocked;
+      dealState.syncHash = matchedHash;
       localStorage.setItem(DEAL_STORAGE_KEYS.TEAM_KEY, dealState.teamKey);
-      localStorage.setItem(DEAL_STORAGE_KEYS.SYNC_HASH, bestMeta.hash);
-      await saveCatalogToDevice(decrypted).catch(() => {});
+      localStorage.setItem(DEAL_STORAGE_KEYS.SYNC_HASH, matchedHash);
+      await saveCatalogToDevice(unlocked).catch(() => {});
 
-      window.SwiftFXApp.showToast(`✨ 已同步最新产品结算价库（${decrypted.version}）`);
-    } catch (err) {
-      if (manual) {
-        window.SwiftFXApp.showToast(err && err.message ? err.message : "解密失败，请核对团队口令");
-      }
-    } finally {
-      dealState.isCloudSyncing = false;
-      renderCatalogHeaderStatus();
-      renderDealAll();
-      if (!dEls.updateModal.classList.contains("hidden")) {
-        renderUpdateModalBody();
-      }
+      // Reset selected product cleanly so proper role fields populate
+      dealState.selectedCode = "DEMO-01";
+      applyDefaultProductFromCatalog(unlocked);
+      saveDealForm();
+
+      const roleName = unlocked.accessRole === "lite" ? "🔒 一线谈单脱敏权限" : "🔑 全权限管理模式";
+      window.SwiftFXApp.showToast(`✨ 已同步最新产品库（${roleName}）`);
+    } else if (manual) {
+      window.SwiftFXApp.showToast("密钥不正确，请核对管理密钥或一线谈单密钥");
+    }
+
+    renderDealAll();
+    if (!dEls.updateModal.classList.contains("hidden")) {
+      renderUpdateModalBody();
     }
   }
 
-  // Native macOS 1-Click Cloud Encrypted Publisher Bridge
+  // Native macOS 1-Click Dual-Key Cloud Encrypted Publisher
   window.__onNativeCloudPublishResult = function (ok, message) {
     dealState.isPublishing = false;
     if (ok) {
-      window.SwiftFXApp.showToast("✅ 云端加密价格库已发布！全团队打开手机 App 即自动更新");
+      window.SwiftFXApp.showToast("✅ 全权限包与一线脱敏包已同步加密上传！团队打开即自动更新");
     } else {
       window.SwiftFXApp.showToast(`发布异常：${message || "请检查网络与 GitHub 授权"}`);
     }
@@ -334,19 +481,22 @@
     }
   };
 
-  async function publishCatalogToCloudFromMac() {
-    if (!isMacNativeAdmin()) {
-      window.SwiftFXApp.showToast("云端一键发布仅在管理员 Mac 桌面客户端可用");
+  async function publishDualCatalogToCloudFromMac() {
+    if (!isMacNativeAdmin() || !isFullAccess()) {
+      window.SwiftFXApp.showToast("云端双包发布仅在管理员 Mac 全权限客户端可用");
       return;
     }
-    if (!dealState.catalog) {
-      window.SwiftFXApp.showToast("当前无产品结算价库可发布");
+    const fullKeyEl = document.getElementById("adminFullKeyInput");
+    const liteKeyEl = document.getElementById("adminLiteKeyInput");
+    const fullKey = (fullKeyEl && fullKeyEl.value.trim()) || dealState.teamKey;
+    const liteKey = (liteKeyEl && liteKeyEl.value.trim()) || dealState.adminLiteKey;
+
+    if (!fullKey || fullKey.length < 4 || !liteKey || liteKey.length < 4) {
+      window.SwiftFXApp.showToast("全权限密钥与脱敏密钥均需至少 4 位字符");
       return;
     }
-    const keyInput = document.getElementById("adminTeamKeyInput");
-    const keyToUse = (keyInput && keyInput.value.trim()) || dealState.teamKey;
-    if (!keyToUse || keyToUse.length < 4) {
-      window.SwiftFXApp.showToast("请设置至少 4 位团队授权口令");
+    if (fullKey === liteKey) {
+      window.SwiftFXApp.showToast("全权限密钥与一线脱敏密钥不能相同，请区分设置！");
       return;
     }
 
@@ -355,74 +505,129 @@
       dealState.catalog.version = verInput.value.trim();
     }
 
-    dealState.teamKey = keyToUse;
-    localStorage.setItem(DEAL_STORAGE_KEYS.TEAM_KEY, keyToUse);
+    dealState.teamKey = fullKey;
+    dealState.adminLiteKey = liteKey;
+    localStorage.setItem(DEAL_STORAGE_KEYS.TEAM_KEY, fullKey);
+    localStorage.setItem(DEAL_STORAGE_KEYS.ADMIN_LITE_KEY, liteKey);
     dealState.isPublishing = true;
     renderUpdateModalBody();
 
     try {
-      const { encryptedStr, metaObj, hash } = await encryptCatalogWithPasscode(dealState.catalog, keyToUse);
-      dealState.syncHash = hash;
-      localStorage.setItem(DEAL_STORAGE_KEYS.SYNC_HASH, hash);
+      const { fullEncryptedStr, liteEncryptedStr, metaObj } = await encryptDualPermissionPacks(
+        dealState.catalog,
+        fullKey,
+        liteKey
+      );
+      dealState.syncHash = metaObj.fullHash;
+      localStorage.setItem(DEAL_STORAGE_KEYS.SYNC_HASH, metaObj.fullHash);
       await saveCatalogToDevice(dealState.catalog).catch(() => {});
 
       window.webkit.messageHandlers.nativeCloudPublish.postMessage({
-        encryptedStr,
+        fullEncryptedStr,
+        liteEncryptedStr,
         metaStr: JSON.stringify(metaObj, null, 2),
-        version: metaObj.version
+        version: dealState.catalog.version
       });
     } catch (err) {
       dealState.isPublishing = false;
       renderUpdateModalBody();
-      window.SwiftFXApp.showToast(`加密失败：${err.message}`);
+      window.SwiftFXApp.showToast(`双包加密失败：${err.message}`);
     }
   }
 
-  // Switch Primary View (FX <-> KOL Deal Desk)
   function switchPrimaryView(view) {
-    dealState.activeView = view;
-    localStorage.setItem(DEAL_STORAGE_KEYS.ACTIVE_VIEW, view);
-    dEls.tabFxBtn.classList.toggle("active", view === "fx");
-    dEls.tabDealBtn.classList.toggle("active", view === "deal");
-    dEls.fxSubToolbar.classList.toggle("view-hidden", view !== "fx");
-    dEls.fxWorkspace.classList.toggle("view-hidden", view !== "fx");
-    dEls.dealWorkspace.classList.toggle("view-hidden", view !== "deal");
+    let targetView = view;
+    if (targetView === "vc" && dealState.catalog && !isFullAccess()) {
+      targetView = "deal";
+    }
+    dealState.activeView = targetView;
+    localStorage.setItem(DEAL_STORAGE_KEYS.ACTIVE_VIEW, targetView);
+    dEls.tabFxBtn.classList.toggle("active", targetView === "fx");
+    dEls.tabDealBtn.classList.toggle("active", targetView === "deal");
+    if (dEls.tabVcBtn) {
+      dEls.tabVcBtn.classList.toggle("active", targetView === "vc");
+    }
+    dEls.fxSubToolbar.classList.toggle("view-hidden", targetView !== "fx");
+    dEls.fxWorkspace.classList.toggle("view-hidden", targetView !== "fx");
+    dEls.dealWorkspace.classList.toggle("view-hidden", targetView !== "deal");
+    if (dEls.vcWorkspace) {
+      dEls.vcWorkspace.classList.toggle("view-hidden", targetView !== "vc" || !isFullAccess());
+    }
 
-    if (view === "deal") {
+    if (targetView === "deal") {
       renderDealAll();
     }
+    for (const fn of viewListeners) {
+      try { fn(targetView); } catch (_) {}
+    }
   }
 
-  // Rendering Deal Desk
+  // Rendering Header, Stacked Country/Currency Modules, and Permission-Gated Fields
   function renderCatalogHeaderStatus() {
     if (!dEls.unlockBanner || !dEls.catalogStatusText) return;
-    const hasCat = Boolean(dealState.catalog && dealState.catalog.stats);
+    const role = getAccessRole();
+    const hasCat = role !== "none";
     dEls.unlockBanner.classList.toggle("view-hidden", hasCat);
 
+    // Strictly hide settlement cost input box AND Tab 3 Value Chain unless role === "full"!
+    if (dEls.costFieldWrap) {
+      dEls.costFieldWrap.classList.toggle("view-hidden", role !== "full");
+    }
+    if (dEls.tabVcBtn) {
+      dEls.tabVcBtn.classList.toggle("view-hidden", role !== "full");
+    }
+    if (dEls.primaryNavSegment) {
+      dEls.primaryNavSegment.classList.toggle("three-tabs", role === "full");
+    }
+    if (role !== "full") {
+      if (dEls.vcWorkspace) {
+        dEls.vcWorkspace.classList.add("view-hidden");
+      }
+      if (dealState.activeView === "vc") {
+        switchPrimaryView("deal");
+      }
+    } else if (dealState.activeView === "vc" && dEls.vcWorkspace) {
+      dEls.vcWorkspace.classList.remove("view-hidden");
+    }
+    notifyAccessChanged();
+
     if (dealState.isCloudSyncing) {
-      dEls.catalogStatusText.textContent = "🔄 正在云端检查最新结算价与新品…";
-    } else if (hasCat) {
+      dEls.catalogStatusText.textContent = "🔄 正在联网核验最新产品库与星级榜…";
+    } else if (role === "full") {
       const st = dealState.catalog.stats;
-      dEls.catalogStatusText.textContent = `已载入 ${dealState.catalog.version}（${st.spuCount} 系列 / ${st.pricedSkuCount} 款有价SKU）`;
+      dEls.catalogStatusText.textContent = `🔑 全权限模式 · ${dealState.catalog.version}（${st.spuCount} 系列 / ${st.pricedSkuCount} 款SKU）`;
+    } else if (role === "lite") {
+      const st = dealState.catalog.stats;
+      dEls.catalogStatusText.textContent = `🔒 谈单脱敏模式 · 已加载 ${st.spuCount} 系列 ROI 核算基准（成本与毛利已隐藏）`;
     } else {
-      dEls.catalogStatusText.textContent = "未解锁内部价格包 · 可输团队口令同步或直接手填结算价";
+      dEls.catalogStatusText.textContent = "未解锁产品库 · 请输管理密钥或一线谈单密钥激活";
     }
 
     if (dEls.openUpdateCenterBtn) {
-      if (isMacNativeAdmin()) {
+      if (isMacNativeAdmin() && role === "full") {
         dEls.openUpdateCenterBtn.className = "sync-badge-btn cloud-admin";
-        dEls.openUpdateCenterBtn.innerHTML = "☁️ 价格库更新与云端发布";
+        dEls.openUpdateCenterBtn.innerHTML = "☁️ 价格库与双密钥发布";
       } else {
         dEls.openUpdateCenterBtn.className = "sync-badge-btn";
-        dEls.openUpdateCenterBtn.innerHTML = hasCat ? "🔄 价格库同步/新增" : "🔐 解锁/导入价格包";
+        dEls.openUpdateCenterBtn.innerHTML = hasCat ? "🔄 权限与云同步" : "🔐 输入密钥激活";
       }
     }
   }
 
   function renderChannelSelectors() {
+    const cInfo = getCurrentCountryInfo();
+    const cat = dealState.catalog;
+    const hasLocalStars = Boolean(cat && Array.isArray(cat.rankedCountries) && cat.rankedCountries.includes(cInfo.code));
+
+    if (dEls.managerRoleHint) {
+      dEls.managerRoleHint.innerHTML = hasLocalStars
+        ? `👤 当前视角：<strong>${cInfo.flag} ${escapeHtml(cInfo.name)}业务负责人</strong>（选品已自动点亮 <strong>★${escapeHtml(cInfo.name)}黄星热销榜</strong> + <strong>★国内红星榜</strong>）`
+        : `👤 当前视角：<strong>${cInfo.flag} ${escapeHtml(cInfo.name)}业务负责人</strong>（选品已点亮 <strong>★国内红星爆款</strong> 供参考，本国榜支持后续导入点亮）`;
+    }
+
     dEls.channelPresetBar.innerHTML = COUNTRY_CHANNEL_PRESETS.map((p) => {
       const act = p.id === dealState.channelPresetId;
-      return `<button class="ch-chip ${act ? "active" : ""}" data-ch-preset="${p.id}">${p.label}</button>`;
+      return `<button class="country-grid-btn ${act ? "active" : ""}" data-ch-preset="${p.id}" type="button">${p.label}</button>`;
     }).join("");
 
     dEls.dealCurrencySelect.innerHTML = CURRENCY_CATALOG.filter((c) => c.code !== "CNY")
@@ -431,6 +636,12 @@
           `<option value="${c.code}" ${c.code === dealState.targetCurrency ? "selected" : ""}>${c.flag} ${c.code} · ${c.name}</option>`
       )
       .join("");
+
+    const rates = window.SwiftFXApp.getEffectiveRates();
+    const cnyToLocal = convertCurrency(1, "CNY", dealState.targetCurrency, rates);
+    if (dEls.currencyLiveRatePill) {
+      dEls.currencyLiveRatePill.textContent = `1 CNY = ${formatRateNumber(cnyToLocal)} ${dealState.targetCurrency}`;
+    }
 
     const feeCurrs = [dealState.targetCurrency, "USD", "CNY"].filter((v, i, a) => a.indexOf(v) === i);
     if (!feeCurrs.includes(dealState.flatFeeCurrency)) {
@@ -445,10 +656,17 @@
   }
 
   function syncFormInputsFromState() {
-    dEls.spuTitleText.textContent = dealState.selectedTitle || "手动输入产品结算价";
-    dEls.spuSubText.textContent = dealState.selectedSub || "点击可从内部 SPU 库中检索带入";
+    dEls.spuTitleText.textContent = dealState.selectedTitle || "点击选择产品系列";
+    dEls.spuSubText.textContent = dealState.selectedSub || "点此从 SPU 库中检索带入";
+    if (dEls.selectedStarRow) {
+      dEls.selectedStarRow.innerHTML = renderStarBadgesHtml(
+        dealState.selectedCnTier,
+        dealState.selectedCTiers,
+        getCurrentCountryInfo()
+      );
+    }
 
-    if (document.activeElement !== dEls.costCnyInput) {
+    if (isFullAccess() && document.activeElement !== dEls.costCnyInput) {
       dEls.costCnyInput.value = dealState.costCny;
     }
     if (document.activeElement !== dEls.priceLocalInput) {
@@ -475,14 +693,11 @@
   }
 
   function evaluateDealAndRender() {
+    const role = getAccessRole();
     const rates = window.SwiftFXApp.getEffectiveRates();
     const targetCode = dealState.targetCurrency;
     const targetMeta = CURRENCY_MAP[targetCode] || CURRENCY_MAP.VND;
     const cnyMeta = CURRENCY_MAP.CNY;
-
-    const costEval = evaluateExpression(dealState.costCny);
-    const costCnyVal = costEval.ok ? costEval.value : 0;
-
     const cnyToLocal = convertCurrency(1, "CNY", targetCode, rates);
 
     // Bidirectional Selling Price sync
@@ -505,22 +720,113 @@
       }
     }
 
+    const priceMag = formatChineseMagnitude(priceLocalVal, targetMeta.unitHint);
+    dEls.priceLocalMag.textContent = priceMag
+      ? `${priceMag}`
+      : `实时换算`;
+
+    // Locked / Unauthenticated state
+    if (role === "none") {
+      dEls.multipleHint.textContent = "请先解锁授权密钥";
+      dEls.flatFeeConvertHint.textContent = "";
+      dEls.verdictBanner.className = "verdict-banner pending";
+      dEls.verdictTitle.textContent = "🔐 请先输入授权密钥激活测算";
+      dEls.verdictAdvice.textContent = "在上方输入管理密钥（全权限）或一线谈单密钥（ROI脱敏权限），或直接点击飞书专属激活链接即可开启测算。";
+      dEls.kpiGrid.innerHTML = "";
+      dEls.dealBreakdown.innerHTML = "";
+      dealState._lastResult = null;
+      return;
+    }
+
     const flatEval = evaluateExpression(dealState.flatFeeExpr);
     const flatFeeVal = flatEval.ok ? flatEval.value : 0;
 
-    // Update field helper hints (Local settlement cost + Anti-zero-counting magnitude!)
+    // =========================================================================
+    // BRANCH B: Key B — Option 2 Strict Desensitized Frontline BD Mode
+    // =========================================================================
+    if (role === "lite") {
+      dEls.multipleHint.textContent = "随实时汇率自动互转";
+
+      const liteRes = calculateKolDealLite(
+        {
+          guardRefCny: dealState.selectedGuardRef,
+          targetCurrency: targetCode,
+          priceLocal: priceLocalVal,
+          platformFeePct: evaluateExpression(dealState.platformFeePct).value,
+          returnCancelPct: evaluateExpression(dealState.returnCancelPct).value,
+          flatFeeAmount: flatFeeVal,
+          flatFeeCurrency: dealState.flatFeeCurrency,
+          kolCommissionPct: evaluateExpression(dealState.kolCommissionPct).value,
+          sampleQty: evaluateExpression(dealState.sampleQty).value,
+          estGrossOrders: evaluateExpression(dealState.estGrossOrders).value
+        },
+        window.FXEngine,
+        rates
+      );
+
+      if (!liteRes.ok) {
+        dEls.verdictBanner.className = "verdict-banner loss_unit";
+        dEls.verdictTitle.textContent = "⚠️ 暂缺产品核算基准";
+        dEls.verdictAdvice.textContent = liteRes.message;
+        dEls.kpiGrid.innerHTML = "";
+        dEls.dealBreakdown.innerHTML = "";
+        dealState._lastResult = null;
+        return;
+      }
+
+      const flatLocMag = formatChineseMagnitude(liteRes.flatFeeLocal, targetMeta.unitHint);
+      dEls.flatFeeConvertHint.textContent =
+        flatFeeVal > 0
+          ? `折合 ¥${formatCurrencyAmount(liteRes.flatFeeCny, cnyMeta)} / ${formatCurrencyAmount(liteRes.flatFeeLocal, targetMeta)} ${targetCode}${flatLocMag ? ` [${flatLocMag}]` : ""}`
+          : "0 坑位费（纯佣金合作）";
+
+      dEls.verdictBanner.className = `verdict-banner ${liteRes.verdict}`;
+      dEls.verdictTitle.textContent = liteRes.verdictTitle;
+      dEls.verdictAdvice.textContent = liteRes.verdictAdvice;
+
+      const roasStr = liteRes.estBookRoas !== null ? `${liteRes.estBookRoas.toFixed(2)}x` : "纯自然/0费";
+      const reqRoasStr = liteRes.requiredBookRoas !== null ? `≥ ${liteRes.requiredBookRoas.toFixed(1)}x` : "售价未达底线";
+      const roasCls =
+        liteRes.verdict === "healthy" ? "pos" : liteRes.verdict === "loss_unit" || liteRes.verdict === "loss_volume" ? "neg" : "";
+
+      // Strictly Option 2: ONLY Estimated Book ROAS vs Required Target ROAS Line!
+      dEls.kpiGrid.innerHTML = `
+        <div class="kpi-box">
+          <div class="kpi-label">预估账面净销 ROAS</div>
+          <div class="kpi-main ${roasCls}">${roasStr}</div>
+          <div class="kpi-sub">预估扣退净销售额 ÷ 达人直接费用</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-label">公司要求达标 ROAS 线</div>
+          <div class="kpi-main">${reqRoasStr}</div>
+          <div class="kpi-sub">需达到该 ROAS 门槛方可推进合作</div>
+        </div>
+      `;
+
+      const netGmvLocMag = formatChineseMagnitude(liteRes.estNetGmvLocal, targetMeta.unitHint);
+      dEls.dealBreakdown.innerHTML = `
+        <div class="bd-line"><span>预估下单 ${liteRes.estGrossOrders} 件 → 扣 ${liteRes.returnCancelPct}% 退取后净成交</span><strong>${liteRes.estNetUnits.toFixed(1)} 件</strong></div>
+        <div class="bd-line"><span>预估扣退净成交额（Net GMV）</span><strong>¥${formatCurrencyAmount(liteRes.estNetGmvCny, cnyMeta)}（${targetMeta.symbol}${formatCurrencyAmount(liteRes.estNetGmvLocal, targetMeta)}${netGmvLocMag ? ` · ${netGmvLocMag}` : ""}）</strong></div>
+        <div class="bd-line"><span>达人直接费用（坑位费 + 达人佣金）</span><strong>¥${formatCurrencyAmount(liteRes.directKolSpendCny, cnyMeta)}</strong></div>
+      `;
+
+      dealState._lastResult = liteRes;
+      return;
+    }
+
+    // =========================================================================
+    // BRANCH A: Key A — Full Management Mode (All Cost, Gross Margin & Profit)
+    // =========================================================================
+    const costEval = evaluateExpression(dealState.costCny);
+    const costCnyVal = costEval.ok ? costEval.value : 0;
+
     if (costCnyVal > 0) {
       const costLoc = costCnyVal * cnyToLocal;
       const mag = formatChineseMagnitude(costLoc, targetMeta.unitHint);
-      dEls.costLocalHint.textContent = `≈ ${targetMeta.symbol}${formatCurrencyAmount(costLoc, targetMeta)} ${targetCode}${mag ? ` (${mag})` : ""}`;
+      dEls.costLocalHint.textContent = `折合当地底价 ≈ ${targetMeta.symbol}${formatCurrencyAmount(costLoc, targetMeta)} ${targetCode}${mag ? ` (${mag})` : ""}`;
     } else {
       dEls.costLocalHint.textContent = "⚠️ 请输入 >0 的人民币结算价";
     }
-
-    const priceMag = formatChineseMagnitude(priceLocalVal, targetMeta.unitHint);
-    dEls.priceLocalMag.textContent = priceMag
-      ? `${priceMag} · 1 CNY = ${formatRateNumber(cnyToLocal)} ${targetCode}`
-      : `实时汇率 1 CNY = ${formatRateNumber(cnyToLocal)} ${targetCode}`;
 
     const result = calculateKolDeal(
       {
@@ -547,6 +853,7 @@
       dEls.verdictAdvice.textContent = result.message;
       dEls.kpiGrid.innerHTML = "";
       dEls.dealBreakdown.innerHTML = "";
+      dealState._lastResult = null;
       return;
     }
 
@@ -561,12 +868,10 @@
         ? `折合 ¥${formatCurrencyAmount(result.flatFeeCny, cnyMeta)} / $${result.flatFeeUsd.toFixed(1)} / ${formatCurrencyAmount(result.flatFeeLocal, targetMeta)} ${targetCode}${flatLocMag ? ` [${flatLocMag}]` : ""}`
         : "0 坑位费（纯佣金带货模式）";
 
-    // Verdict Banner
     dEls.verdictBanner.className = `verdict-banner ${result.verdict}`;
     dEls.verdictTitle.textContent = result.verdictTitle;
     dEls.verdictAdvice.textContent = result.verdictAdvice;
 
-    // 4 Decision KPIs
     const profitSign = result.estNetProfitCny >= 0 ? "+" : "";
     const profitCls = result.estNetProfitCny > 0 ? "pos" : result.estNetProfitCny < 0 ? "neg" : "";
     const profitLocStr = formatCurrencyAmount(result.estNetProfitLocal, targetMeta);
@@ -585,7 +890,7 @@
     const roasText = result.estBookRoas !== null ? `${result.estBookRoas.toFixed(2)}x` : "纯自然/0费";
     const beRoasSub =
       result.breakEvenBookRoas !== null && result.breakEvenBookRoas > 0
-        ? `保本净销 ROAS 须 ≥ ${result.breakEvenBookRoas.toFixed(2)}x（非利润率）`
+        ? `保本净销 ROAS 须 ≥ ${result.breakEvenBookRoas.toFixed(2)}x`
         : "无固定坑位费门槛";
 
     const unitCls = result.unitMarginCny > 0 ? "pos" : "neg";
@@ -632,20 +937,45 @@
     evaluateDealAndRender();
   }
 
-  // Copy Executive KOL Negotiation Card for Feishu
+  // Permission-Aware Feishu Deal Summary Card Copy
   function copyDealSummaryCard() {
     const r = dealState._lastResult;
     if (!r || !r.ok) {
-      window.SwiftFXApp.showToast("请先完善有效结算价与售价再复制");
+      window.SwiftFXApp.showToast("请先解锁产品库并填写售价后再复制");
       return;
     }
     const tm = CURRENCY_MAP[r.targetCurrency] || CURRENCY_MAP.VND;
     const cm = CURRENCY_MAP.CNY;
+    const cInfo = getCurrentCountryInfo();
+    const locTier = (dealState.selectedCTiers && dealState.selectedCTiers[cInfo.code]) || 0;
+    const starTags = [];
+    if (locTier > 0) starTags.push(`${cInfo.name}热销${locTier === 3 ? "TOP5" : locTier === 2 ? "TOP10" : "TOP15"}`);
+    if (dealState.selectedCnTier > 0) starTags.push(`国内热销${dealState.selectedCnTier === 3 ? "TOP5" : dealState.selectedCnTier === 2 ? "TOP10" : "TOP15"}`);
+    const starSuffix = starTags.length ? ` [${starTags.join(" · ")}]` : "";
+
+    // Option 2 Strict Desensitized Copy Card (Zero settlement cost, zero profit/margin, zero break-even volume!)
+    if (r.mode === "lite") {
+      const liteLines = [
+        `【KOL/KOC 合作 ROI 达标测算卡】`,
+        `• 产品：${dealState.selectedTitle}${starSuffix}`,
+        `• 站点/汇率：${cInfo.flag} ${cInfo.name}（1 CNY = ${formatRateNumber(r.cnyToLocal)} ${r.targetCurrency} · 平台费率 ${r.platformFeePct}% · 退取率 ${r.returnCancelPct}%）`,
+        `• 粉丝成交价：${tm.symbol}${formatCurrencyAmount(r.priceLocal, tm)} ${r.targetCurrency}（折 ¥${r.priceCny.toFixed(2)}）`,
+        `• 达人条件：坑位费 ${r.flatFeeAmount} ${r.flatFeeCurrency} + 佣金 ${r.kolCommissionPct}% + 寄样 ${r.sampleQty} 件（预估下单 ${r.estGrossOrders} 件）`,
+        `------------------------`,
+        `• 预估扣退净成交额：¥${formatCurrencyAmount(r.estNetGmvCny, cm)}（${tm.symbol}${formatCurrencyAmount(r.estNetGmvLocal, tm)}）`,
+        `• 预估账面净销 ROAS：${r.estBookRoas !== null ? r.estBookRoas.toFixed(2) + "x" : "纯自然/0费"}（公司要求达标线：${r.requiredBookRoas !== null ? "≥ " + r.requiredBookRoas.toFixed(1) + "x" : "未达售价底线"}）`,
+        `• 系统判定：${r.verdictTitle}`
+      ];
+      window.SwiftFXApp.copyText(liteLines.join("\n"), "已复制谈单 ROI 测算卡（脱敏合规版）");
+      return;
+    }
+
+    // Full Management Copy Card
     const sign = r.estNetProfitCny >= 0 ? "+" : "";
-    const text = [
-      `【KOL/KOC 谈单毛利与 ROI 测算卡】`,
-      `• 产品：${dealState.selectedTitle}（结算价 ¥${r.costCny.toFixed(2)} ≈ ${tm.symbol}${formatCurrencyAmount(r.costLocal, tm)}）`,
-      `• 站点/汇率：1 CNY = ${formatRateNumber(r.cnyToLocal)} ${r.targetCurrency}（平台扣点 ${r.platformFeePct}% · 退取率 ${r.returnCancelPct}%）`,
+    const fullLines = [
+      `【KOL/KOC 谈单毛利与 ROI 测算卡（管理全权限版）】`,
+      `• 产品：${dealState.selectedTitle}${starSuffix}（结算价 ¥${r.costCny.toFixed(2)} ≈ ${tm.symbol}${formatCurrencyAmount(r.costLocal, tm)}）`,
+      `• 站点/汇率：${cInfo.flag} ${cInfo.name}（1 CNY = ${formatRateNumber(r.cnyToLocal)} ${r.targetCurrency} · 平台扣点 ${r.platformFeePct}% · 退取率 ${r.returnCancelPct}%）`,
       `• 粉丝成交价：${tm.symbol}${formatCurrencyAmount(r.priceLocal, tm)} ${r.targetCurrency}（折 ¥${r.priceCny.toFixed(2)} · 倍率 ${r.pricingMultiple.toFixed(2)}x）`,
       `• 达人条件：坑位费 ${r.flatFeeAmount} ${r.flatFeeCurrency}（折 ¥${r.flatFeeCny.toFixed(0)}）+ 佣金 ${r.kolCommissionPct}% + 寄样 ${r.sampleQty} 件`,
       `------------------------`,
@@ -654,21 +984,22 @@
       `• 预估 ${r.estGrossOrders} 单结果：净成交额 ¥${formatCurrencyAmount(r.estNetGmvCny, cm)} ｜ 账面净销 ROAS ${r.estBookRoas !== null ? r.estBookRoas.toFixed(2) + "x" : "--"}`,
       `• 预计扣全成本净利：${sign}¥${formatCurrencyAmount(r.estNetProfitCny, cm)}（净利率 ${r.estNetProfitMarginPct.toFixed(1)}% · 该量保本最高坑位上限 $${r.maxFlatFeeUsd.toFixed(0)} / ¥${r.maxFlatFeeCny.toFixed(0)}）`,
       `• 判定：${r.verdictTitle}`
-    ].join("\n");
-
-    window.SwiftFXApp.copyText(text, "已复制谈单测算卡，可直接粘贴至飞书汇报或留底");
+    ];
+    window.SwiftFXApp.copyText(fullLines.join("\n"), "已复制完整谈单毛利与 ROI 测算卡");
   }
 
   // =========================================================================
-  // SPU / SKU Picker Modal (Instant 2ms Search across 489 SPUs & 14,459 SKUs)
+  // SPU / SKU Picker Modal (Red CN Stars × Yellow Local Country Stars + Role Gated)
   // =========================================================================
 
-  function openSpuPicker() {
+  function openSpuPicker(externalCtx) {
     if (!dealState.catalog) {
       openUpdateCenter("cloud");
-      window.SwiftFXApp.showToast("请先输入一次团队授权口令解锁产品结算价库");
+      window.SwiftFXApp.showToast("请先输入授权密钥激活产品库");
       return;
     }
+    dealState._externalPickerCtx =
+      externalCtx && typeof externalCtx.onPick === "function" ? externalCtx : null;
     dealState.pickerQuery = "";
     dealState.expandedSpuIdx = null;
     dEls.spuSearchInput.value = "";
@@ -676,63 +1007,105 @@
     dEls.spuModal.classList.remove("hidden");
     dEls.spuListContainer.scrollTop = 0;
 
-    // Only auto-focus search input on wide desktop with fine pointer;
-    // on iPhone touch screens, avoid popping up the virtual keyboard and covering the SPU list!
     const isCoarse = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
     if (!isCoarse && window.innerWidth >= 840) {
       setTimeout(() => dEls.spuSearchInput.focus(), 60);
     }
   }
 
+  function renderSpuRightPriceBlock(fullAllowed, minP, maxP, repLoc, tMeta) {
+    if (!fullAllowed) {
+      return `<div style="font-size:0.71rem;font-weight:700;color:var(--accent);background:var(--accent-soft);padding:3px 7px;border-radius:6px;white-space:nowrap">点选测算 ROI</div>`;
+    }
+    const rangeStr =
+      minP !== null && minP !== undefined
+        ? minP === maxP
+          ? `¥${Number(minP).toFixed(2)}`
+          : `¥${Number(minP).toFixed(2)} ~ ¥${Number(maxP).toFixed(2)}`
+        : "待补结算价";
+    return `
+      <div class="spu-price-tag">${rangeStr}</div>
+      ${repLoc > 0 ? `<div style="font-size:0.68rem;color:var(--text-muted)">≈ ${tMeta.symbol}${formatCurrencyAmount(repLoc, tMeta)}</div>` : ""}
+    `;
+  }
+
   function renderSpuPicker() {
     const cat = dealState.catalog;
     if (!cat) return;
 
+    const fullAllowed = isFullAccess();
+    const extCtx = dealState._externalPickerCtx;
+    const cInfo = extCtx
+      ? {
+          code: extCtx.countryCode || "VN",
+          name: extCtx.countryName || "当地",
+          flag: extCtx.countryFlag || "🌍"
+        }
+      : getCurrentCountryInfo();
+    const hasLocalRanking = Array.isArray(cat.rankedCountries) && cat.rankedCountries.includes(cInfo.code);
+
+    // Legend bar
+    if (dEls.spuStarLegend) {
+      dEls.spuStarLegend.innerHTML = hasLocalRanking
+        ? `<span>👤 <strong>${cInfo.flag} ${escapeHtml(cInfo.name)}选品视角</strong></span>
+           <span style="display:flex;gap:6px;flex-wrap:wrap">
+             <span class="badge-star-local">★ ${escapeHtml(cInfo.name)}热销</span>
+             <span class="badge-star-cn">★ 国内热销</span>
+             <span>(★★★前5 / ★★前10 / ★前15)</span>
+           </span>`
+        : `<span>👤 <strong>${cInfo.flag} ${escapeHtml(cInfo.name)}选品视角</strong></span>
+           <span><span class="badge-star-cn">★ 国内热销(TOP5/10/15)</span> · 本国榜待导入</span>`;
+    }
+
+    const hotSpus = (cat.spuList || []).filter(
+      (s) => (s.cnTier || 0) > 0 || (s.cTiers && (s.cTiers[cInfo.code] || 0) > 0)
+    );
+
     const tabs = [
-      { id: "pm", label: `⭐ 主力系列(${(cat.pmSeries || []).length})` },
-      { id: "all", label: `🔥 全部SPU(${(cat.spuList || []).length})` },
+      { id: "hot", label: `🔥 热销星标款(${hotSpus.length})` },
+      { id: "pm", label: `⭐ 主力基准(${(cat.pmSeries || []).length})` },
+      { id: "all", label: `全部SPU(${(cat.spuList || []).length})` },
       { id: "手机壳", label: "手机壳" },
       { id: "保护膜", label: "保护膜" },
-      { id: "风扇与穿戴", label: "风扇与穿戴" },
-      { id: "充电与车载", label: "充电与车载" }
+      { id: "风扇与穿戴", label: "风扇穿戴" },
+      { id: "充电与车载", label: "充电车载" }
     ];
 
     dEls.spuCatBar.innerHTML = tabs
       .map(
         (t) =>
-          `<button class="ch-chip ${dealState.pickerCat === t.id ? "active" : ""}" data-spu-cat="${t.id}">${t.label}</button>`
+          `<button class="ch-chip ${dealState.pickerCat === t.id ? "active" : ""}" data-spu-cat="${t.id}" type="button">${t.label}</button>`
       )
       .join("");
 
     const q = (dealState.pickerQuery || "").trim().toLowerCase();
     const rates = window.SwiftFXApp.getEffectiveRates();
-    const tCode = dealState.targetCurrency;
+    const tCode = (extCtx && extCtx.targetCurrency) || dealState.targetCurrency;
     const tMeta = CURRENCY_MAP[tCode] || CURRENCY_MAP.VND;
     const cnyToLoc = convertCurrency(1, "CNY", tCode, rates);
 
-    // Search Mode: search both PM series, SPU series, and 14,459 SKUs directly
+    // 1. Search Mode
     if (q) {
       const terms = q.split(/\s+/).filter(Boolean);
       const matchFn = (txt) => terms.every((t) => txt.includes(t));
-
       let html = "";
       let shown = 0;
 
-      // 1. Matching PM series
       for (const pm of cat.pmSeries || []) {
         const hay = `${pm.name} ${pm.spec} ${pm.cat}`.toLowerCase();
         if (matchFn(hay)) {
-          const loc = pm.price * cnyToLoc;
+          const starsHtml = renderStarBadgesHtml(pm.cnTier, pm.cTiers, cInfo);
+          const loc = fullAllowed && pm.price ? pm.price * cnyToLoc : 0;
           html += `
             <div class="spu-item-card" data-pick-pm="${pm.id}">
               <div class="spu-item-head">
-                <div>
-                  <div style="font-weight:700;font-size:0.86rem">⭐ ${escapeHtml(pm.name)}</div>
-                  <div style="font-size:0.72rem;color:var(--text-muted)">系列基准价 · ${escapeHtml(pm.spec || pm.cat || "")}</div>
+                <div style="min-width:0;flex:1">
+                  <div style="font-weight:700;font-size:0.85rem">${escapeHtml(pm.name)}</div>
+                  ${starsHtml ? `<div class="star-badges-row">${starsHtml}</div>` : ""}
+                  <div style="font-size:0.71rem;color:var(--text-muted);margin-top:2px">${escapeHtml(pm.cat || "")}${fullAllowed && pm.spec ? " · " + escapeHtml(pm.spec) : ""}</div>
                 </div>
-                <div style="text-align:right">
-                  <div class="spu-price-tag">¥${pm.price.toFixed(2)}</div>
-                  <div style="font-size:11px;color:var(--text-muted)">${tMeta.symbol}${formatCurrencyAmount(loc, tMeta)}</div>
+                <div style="text-align:right;flex-shrink:0">
+                  ${renderSpuRightPriceBlock(fullAllowed, pm.price, pm.price, loc, tMeta)}
                 </div>
               </div>
             </div>
@@ -741,28 +1114,31 @@
         }
       }
 
-      // 2. Matching individual SKUs (capped at top 60 for ultra-fast DOM)
       const spuArr = cat.spuList || [];
       for (let i = 0; i < (cat.skus || []).length && shown < 65; i++) {
-        const [sku, name, sIdx, price] = cat.skus[i];
-        const serName = spuArr[sIdx] ? spuArr[sIdx].name : "";
+        const [sku, name, sIdx, valOrGuard] = cat.skus[i];
+        const parentSpu = spuArr[sIdx] || {};
+        const serName = parentSpu.name || "";
         const hay = `${sku} ${name} ${serName}`.toLowerCase();
         if (!matchFn(hay)) continue;
 
-        const priceHtml =
-          price > 0
-            ? `<div class="spu-price-tag">¥${Number(price).toFixed(2)}</div>
-               <div style="font-size:0.69rem;color:var(--text-muted)">${tMeta.symbol}${formatCurrencyAmount(price * cnyToLoc, tMeta)}</div>`
-            : `<div style="color:var(--amber);font-weight:700;font-size:0.75rem">待补结算价</div>`;
+        const starsHtml = renderStarBadgesHtml(parentSpu.cnTier, parentSpu.cTiers, cInfo);
+        const rightHtml = fullAllowed
+          ? valOrGuard > 0
+            ? `<div class="spu-price-tag">¥${Number(valOrGuard).toFixed(2)}</div>
+               <div style="font-size:0.68rem;color:var(--text-muted)">${tMeta.symbol}${formatCurrencyAmount(valOrGuard * cnyToLoc, tMeta)}</div>`
+            : `<div style="color:var(--amber);font-weight:700;font-size:0.74rem">待补结算价</div>`
+          : `<div style="font-size:0.71rem;font-weight:700;color:var(--accent);background:var(--accent-soft);padding:3px 7px;border-radius:6px">选择</div>`;
 
         html += `
-          <div class="spu-item-card" data-pick-sku="${escapeHtml(sku)}" data-pick-name="${escapeHtml(name)}" data-pick-ser="${escapeHtml(serName)}" data-pick-price="${price > 0 ? price : ""}">
+          <div class="spu-item-card" data-pick-sku="${escapeHtml(sku)}" data-pick-name="${escapeHtml(name)}" data-pick-ser="${escapeHtml(serName)}" data-pick-val="${valOrGuard > 0 ? valOrGuard : ""}" data-pick-spu-idx="${sIdx}">
             <div class="spu-item-head">
               <div style="min-width:0;flex:1">
                 <div style="font-weight:700;font-size:0.82rem;word-break:break-word;line-height:1.36">${escapeHtml(name)}</div>
+                ${starsHtml ? `<div class="star-badges-row">${starsHtml}</div>` : ""}
                 <div style="font-size:0.7rem;color:var(--text-muted);margin-top:2px">SKU: ${escapeHtml(sku)}</div>
               </div>
-              <div style="text-align:right;flex-shrink:0">${priceHtml}</div>
+              <div style="text-align:right;flex-shrink:0">${rightHtml}</div>
             </div>
           </div>
         `;
@@ -770,25 +1146,26 @@
       }
 
       dEls.spuListContainer.innerHTML =
-        html || `<div style="text-align:center;padding:30px;color:var(--text-muted)">未找到匹配的 SPU 或 SKU，可在更新中心新增新品</div>`;
+        html || `<div style="text-align:center;padding:30px;color:var(--text-muted)">未找到匹配的 SPU 或 SKU</div>`;
       return;
     }
 
-    // Browse Mode: Flagship Series
+    // 2. Flagship Benchmark Series Tab
     if (dealState.pickerCat === "pm" && (cat.pmSeries || []).length > 0) {
       dEls.spuListContainer.innerHTML = cat.pmSeries
         .map((pm) => {
-          const loc = pm.price * cnyToLoc;
+          const starsHtml = renderStarBadgesHtml(pm.cnTier, pm.cTiers, cInfo);
+          const loc = fullAllowed && pm.price ? pm.price * cnyToLoc : 0;
           return `
             <div class="spu-item-card" data-pick-pm="${pm.id}">
               <div class="spu-item-head">
                 <div style="min-width:0;flex:1">
-                  <div style="font-weight:700;font-size:0.86rem;line-height:1.35">⭐ ${escapeHtml(pm.name)}</div>
-                  <div style="font-size:0.72rem;color:var(--text-muted);margin-top:2px">${escapeHtml(pm.spec || pm.cat || "")}</div>
+                  <div style="font-weight:700;font-size:0.86rem;line-height:1.35">${escapeHtml(pm.name)}</div>
+                  ${starsHtml ? `<div class="star-badges-row">${starsHtml}</div>` : ""}
+                  <div style="font-size:0.72rem;color:var(--text-muted);margin-top:2px">${escapeHtml(pm.cat || "")}${fullAllowed && pm.spec ? " · " + escapeHtml(pm.spec) : ""}</div>
                 </div>
                 <div style="text-align:right;flex-shrink:0">
-                  <div class="spu-price-tag">¥${pm.price.toFixed(2)}</div>
-                  <div style="font-size:0.68rem;color:var(--text-muted)">≈ ${tMeta.symbol}${formatCurrencyAmount(loc, tMeta)}</div>
+                  ${renderSpuRightPriceBlock(fullAllowed, pm.price, pm.price, loc, tMeta)}
                 </div>
               </div>
             </div>
@@ -798,38 +1175,57 @@
       return;
     }
 
-    // Browse SPU Series List (filtered by category)
-    const filteredSpus = (cat.spuList || []).filter(
-      (s) => dealState.pickerCat === "all" || dealState.pickerCat === "pm" || s.cat === dealState.pickerCat
-    );
+    // 3. Browse SPU Series (Hot Starred Tab / All Tab / Category Tab — Dynamically Sorted for Current Country!)
+    let filteredSpus = (cat.spuList || []).filter((s) => {
+      if (dealState.pickerCat === "hot") {
+        return (s.cnTier || 0) > 0 || (s.cTiers && (s.cTiers[cInfo.code] || 0) > 0);
+      }
+      if (dealState.pickerCat === "all") return true;
+      return s.cat === dealState.pickerCat;
+    });
+
+    // Dynamic sort for the selected country manager: Local Yellow Star desc -> Dual-Star bonus -> CN Red Star desc
+    filteredSpus = filteredSpus.slice().sort((a, b) => {
+      const locA = (a.cTiers && a.cTiers[cInfo.code]) || 0;
+      const locB = (b.cTiers && b.cTiers[cInfo.code]) || 0;
+      const cnA = a.cnTier || 0;
+      const cnB = b.cnTier || 0;
+      const scoreA = locA * 100 + cnA * 20 + (locA > 0 && cnA > 0 ? 15 : 0);
+      const scoreB = locB * 100 + cnB * 20 + (locB > 0 && cnB > 0 ? 15 : 0);
+      if (scoreB !== scoreA) return scoreB - scoreA;
+      return a.idx - b.idx;
+    });
 
     const visibleSpus = filteredSpus.slice(0, 120);
     dEls.spuListContainer.innerHTML = visibleSpus
       .map((spu) => {
         const isExp = dealState.expandedSpuIdx === spu.idx;
-        const rangeStr =
-          spu.minP !== null
-            ? spu.minP === spu.maxP
-              ? `¥${spu.minP.toFixed(2)}`
-              : `¥${spu.minP.toFixed(2)} ~ ¥${spu.maxP.toFixed(2)}`
-            : "待补结算价";
-        const repLoc = spu.repPrice ? spu.repPrice * cnyToLoc : 0;
+        const starsHtml = renderStarBadgesHtml(spu.cnTier, spu.cTiers, cInfo);
+        const repLoc = fullAllowed && spu.repPrice ? spu.repPrice * cnyToLoc : 0;
 
         let subSkusHtml = "";
         if (isExp) {
           const childSkus = (cat.skus || []).filter((r) => r[2] === spu.idx).slice(0, 50);
+          const repVal = fullAllowed ? (spu.medP || spu.repPrice || "") : (spu.guardRef || "");
           subSkusHtml = `
             <div class="sku-sublist">
-              <button class="sku-row-btn" style="border-color:var(--accent);background:var(--accent-soft)" data-pick-sku="${escapeHtml(spu.repSku)}" data-pick-name="${escapeHtml(spu.name)} (系列主力代表价)" data-pick-ser="${escapeHtml(spu.cat)}" data-pick-price="${spu.medP || spu.repPrice || ""}" type="button">
-                <span class="sku-row-title"><strong>⚡ 直接带入该系列主力代表价</strong></span>
-                <strong style="color:var(--accent);flex-shrink:0">¥${(spu.medP || spu.repPrice || 0).toFixed(2)}</strong>
+              <button class="sku-row-btn" style="border-color:var(--accent);background:var(--accent-soft)" data-pick-sku="${escapeHtml(spu.repSku)}" data-pick-name="${escapeHtml(spu.name)}" data-pick-ser="${escapeHtml(spu.cat)}" data-pick-val="${repVal}" data-pick-spu-idx="${spu.idx}" type="button">
+                <span class="sku-row-title"><strong>⚡ 直接选定该 SPU 系列测算</strong></span>
+                <strong style="color:var(--accent);flex-shrink:0">${fullAllowed ? "¥" + Number(spu.medP || spu.repPrice || 0).toFixed(2) : "带入 →"}</strong>
               </button>
               ${childSkus
-                .map(([sku, name, _, p]) => {
+                .map(([sku, name, _, valOrGuard]) => {
+                  const rightPrice = fullAllowed
+                    ? valOrGuard > 0
+                      ? `¥${Number(valOrGuard).toFixed(2)}`
+                      : "待补价"
+                    : valOrGuard > 0
+                    ? "选择"
+                    : "缺基准";
                   return `
-                    <button class="sku-row-btn" data-pick-sku="${escapeHtml(sku)}" data-pick-name="${escapeHtml(name)}" data-pick-ser="${escapeHtml(spu.name)}" data-pick-price="${p > 0 ? p : ""}" type="button">
+                    <button class="sku-row-btn" data-pick-sku="${escapeHtml(sku)}" data-pick-name="${escapeHtml(name)}" data-pick-ser="${escapeHtml(spu.name)}" data-pick-val="${valOrGuard > 0 ? valOrGuard : ""}" data-pick-spu-idx="${spu.idx}" type="button">
                       <span class="sku-row-title">${escapeHtml(name)} <span style="color:var(--text-muted)">(${escapeHtml(sku)})</span></span>
-                      <strong style="flex-shrink:0;color:${p > 0 ? "var(--accent)" : "var(--amber)"}">${p > 0 ? `¥${Number(p).toFixed(2)}` : "待补价"}</strong>
+                      <strong style="flex-shrink:0;color:${valOrGuard > 0 ? "var(--accent)" : "var(--amber)"}">${rightPrice}</strong>
                     </button>
                   `;
                 })
@@ -843,11 +1239,11 @@
             <div class="spu-item-head" data-toggle-spu="${spu.idx}">
               <div style="min-width:0;flex:1">
                 <div style="font-weight:700;font-size:0.86rem;line-height:1.35;word-break:break-word">${escapeHtml(spu.name)}</div>
-                <div style="font-size:0.71rem;color:var(--text-muted);margin-top:2px">${escapeHtml(spu.cat)} · ${spu.count} 款SKU · ${isExp ? "▲ 点击收起" : "▼ 点击展开选机型"}</div>
+                ${starsHtml ? `<div class="star-badges-row">${starsHtml}</div>` : ""}
+                <div style="font-size:0.71rem;color:var(--text-muted);margin-top:3px">${escapeHtml(spu.cat)} · ${spu.count} 款规格 · ${isExp ? "▲ 收起" : "▼ 展开具体机型"}</div>
               </div>
               <div style="text-align:right;flex-shrink:0">
-                <div class="spu-price-tag">${rangeStr}</div>
-                ${repLoc > 0 ? `<div style="font-size:0.68rem;color:var(--text-muted)">≈ ${tMeta.symbol}${formatCurrencyAmount(repLoc, tMeta)}</div>` : ""}
+                ${renderSpuRightPriceBlock(fullAllowed, spu.minP, spu.maxP, repLoc, tMeta)}
               </div>
             </div>
             ${subSkusHtml}
@@ -857,94 +1253,145 @@
       .join("");
   }
 
-  function applyPickedProduct(title, sub, code, priceCny) {
+  function applyPickedProduct(title, sub, code, valOrGuard, cnTier, cTiers) {
     if (document.activeElement && typeof document.activeElement.blur === "function") {
       document.activeElement.blur();
     }
+
+    if (dealState._externalPickerCtx && typeof dealState._externalPickerCtx.onPick === "function") {
+      const cb = dealState._externalPickerCtx.onPick;
+      dealState._externalPickerCtx = null;
+      dEls.spuModal.classList.add("hidden");
+      const costStr =
+        isFullAccess() && valOrGuard !== "" && valOrGuard !== null && Number(valOrGuard) > 0
+          ? String(Number(valOrGuard))
+          : "";
+      cb({
+        title,
+        sub,
+        code,
+        costCny: costStr,
+        cnTier: cnTier || 0,
+        cTiers: cTiers || {}
+      });
+      return;
+    }
+
     dealState.selectedTitle = title;
     dealState.selectedSub = sub;
     dealState.selectedCode = code;
-    dealState.costCny = priceCny !== "" && priceCny !== null && Number(priceCny) > 0 ? String(Number(priceCny)) : "";
+    dealState.selectedCnTier = cnTier || 0;
+    dealState.selectedCTiers = cTiers || {};
+
+    if (isFullAccess()) {
+      dealState.costCny = valOrGuard !== "" && valOrGuard !== null && Number(valOrGuard) > 0 ? String(Number(valOrGuard)) : "";
+    } else {
+      dealState.selectedGuardRef = Number(valOrGuard) > 0 ? Number(valOrGuard) : 0;
+      dealState.costCny = "";
+    }
+
     saveDealForm();
     dEls.spuModal.classList.add("hidden");
     renderDealAll();
-    requestAnimationFrame(() => {
-      if (dEls.dealWorkspace) dEls.dealWorkspace.scrollTo({ top: 0, behavior: "smooth" });
-    });
-    if (!dealState.costCny) {
-      window.SwiftFXApp.showToast("该编码暂无财务结算价，请手填预估人民币结算价");
+
+    if (isFullAccess()) {
+      if (!dealState.costCny) {
+        window.SwiftFXApp.showToast("该编码暂无财务结算价，请手填预估人民币结算价");
+      } else {
+        window.SwiftFXApp.showToast(`已选：${title}（¥${dealState.costCny}）`);
+      }
     } else {
-      window.SwiftFXApp.showToast(`已选：${title}（¥${dealState.costCny}）`);
+      window.SwiftFXApp.showToast(`已选：${title}`);
     }
   }
 
   // =========================================================================
-  // Zero-Code Price Policy & New Product Hot-Update Center Modal
+  // Dual-Key Price Policy & New Product Cloud Hot-Update Center Modal
   // =========================================================================
 
   function openUpdateCenter(tab) {
-    dealState.updateTab = tab || "cloud";
+    const allowedTab = isFullAccess() ? (tab || "cloud") : "cloud";
+    dealState.updateTab = allowedTab;
     renderUpdateModalBody();
     dEls.updateModal.classList.remove("hidden");
   }
 
   function renderUpdateModalBody() {
+    const fullAllowed = isFullAccess();
+
+    // Hide import & manual add tabs for Lite (Key B) or unauthorized users!
     dEls.updateTabBtns.forEach((b) => {
-      b.classList.toggle("active", b.getAttribute("data-utab") === dealState.updateTab);
+      const ut = b.getAttribute("data-utab");
+      if (ut !== "cloud") {
+        b.classList.toggle("view-hidden", !fullAllowed);
+      }
+      b.classList.toggle("active", ut === dealState.updateTab);
     });
 
     const cat = dealState.catalog;
-    const statsLine = cat
-      ? `当前版本：<strong>${escapeHtml(cat.version)}</strong>（${cat.stats.spuCount} 个 SPU 系列 / ${cat.stats.pricedSkuCount} 个有价 SKU）`
-      : `当前状态：<strong>尚未加载内部价格包</strong>`;
+    const role = getAccessRole();
+    const roleDesc =
+      role === "full"
+        ? `🔑 <strong>全权限管理模式</strong>（可见全部结算价、毛利与保本指标）`
+        : role === "lite"
+        ? `🔒 <strong>一线谈单脱敏模式</strong>（仅展示 ROI 达标线与红绿灯结论，成本与毛利已物理隔离）`
+        : `⚪ <strong>尚未激活</strong>（请输入管理密钥或谈单密钥）`;
 
-    if (dealState.updateTab === "cloud") {
-      const magicLink = dealState.teamKey ? `${CLOUD_APP_URL}#teamkey=${encodeURIComponent(dealState.teamKey)}` : "";
-      const isAdmin = isMacNativeAdmin();
+    if (dealState.updateTab === "cloud" || !fullAllowed) {
+      const isAdmin = isMacNativeAdmin() && fullAllowed;
 
       dEls.updateBody.innerHTML = `
         <div class="info-callout">
-          ${statsLine}<br>
-          🔒 <strong>安全防泄密机制</strong>：云端仅托管 256 位 AES-GCM 强加密密文，外部人员打开网址无法看到任何底价；团队成员点一次飞书专属链接（或输一次口令）后，<strong>每次打开手机 App 自动联网静默同步你上传的最新价格与新品</strong>，无需重装 App。
-        </div>
-
-        <div class="form-group">
-          <label class="form-label">团队授权口令（或直接粘贴飞书专属激活链接）</label>
-          <input id="adminTeamKeyInput" class="form-input" type="text" value="${escapeHtml(dealState.teamKey)}" placeholder="输入团队授权口令或直接粘贴飞书激活链接" />
+          当前权限：${roleDesc}<br>
+          ${cat ? `产品库版本：<strong>${escapeHtml(cat.version)}</strong>（${cat.stats.spuCount} 系列 / ${cat.stats.pricedSkuCount} 款SKU）` : ""}
         </div>
 
         ${
           isAdmin
             ? `
           <div class="form-group">
-            <label class="form-label">本次发布版本号备注（全团队手机端可见）</label>
-            <input id="adminVersionInput" class="form-input" type="text" value="${escapeHtml(cat ? cat.version : "2026-12 结算价更新版")}" />
+            <label class="form-label">🔑 密钥 A：全权限管理密钥（管理层/核心授权人可见结算价与毛利）</label>
+            <div style="display:flex;gap:7px">
+              <input id="adminFullKeyInput" class="form-input" type="text" value="${escapeHtml(dealState.teamKey)}" placeholder="设置全权限管理密钥" />
+              <button id="btnCopyFullLink" class="small-btn primary" style="white-space:nowrap">🔗 复制全权限链接</button>
+            </div>
           </div>
+
+          <div class="form-group">
+            <label class="form-label">🔒 密钥 B：一线谈单脱敏密钥（隐藏结算价与毛利，仅看 ROAS 达标与红绿灯）</label>
+            <div style="display:flex;gap:7px">
+              <input id="adminLiteKeyInput" class="form-input" type="text" value="${escapeHtml(dealState.adminLiteKey)}" placeholder="设置一线谈单脱敏密钥" />
+              <button id="btnCopyLiteLink" class="small-btn" style="white-space:nowrap;border-color:var(--accent);color:var(--accent)">🔗 复制脱敏版链接</button>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">本次发布版本号备注</label>
+            <input id="adminVersionInput" class="form-input" type="text" value="${escapeHtml(cat ? cat.version : "2026-12 双星分级版")}" />
+          </div>
+
           <button id="btnAdminCloudPush" class="deal-primary-btn" style="width:100%;margin-bottom:10px;background:linear-gradient(135deg,#2563eb,#0891b2)" ${dealState.isPublishing ? "disabled" : ""}>
-            ${dealState.isPublishing ? "☁️ 正在本地加密并上传至云端…" : "☁️ 一键加密上传当前价格库（全团队手机打开自动更新）"}
+            ${dealState.isPublishing ? "☁️ 正在本地生成双权限加密包并上传…" : "☁️ 一键双密钥加密上传云端（全权限包 + 脱敏包同步更新）"}
           </button>
         `
-            : ""
-        }
-
-        <div style="display:flex;gap:8px;flex-wrap:wrap">
-          <button id="btnCloudPullNow" class="small-btn primary" style="flex:1;padding:11px">
-            ${dealState.isCloudSyncing ? "正在同步…" : "🔄 立即联网拉取云端最新价格"}
+            : `
+          <div class="form-group">
+            <label class="form-label">输入或切换授权密钥（支持粘贴飞书专属激活链接）</label>
+            <input id="clientKeyInput" class="form-input" type="text" value="${escapeHtml(dealState.teamKey)}" placeholder="输入管理密钥或一线谈单密钥" />
+          </div>
+          <button id="btnCloudPullNow" class="deal-primary-btn" style="width:100%">
+            ${dealState.isCloudSyncing ? "正在同步…" : "🔄 验证密钥并联网同步最新产品库"}
           </button>
-          ${
-            magicLink
-              ? `<button id="btnCopyFeishuLink" class="small-btn" style="flex:1;padding:11px">🔗 复制飞书团队一键激活链接</button>`
-              : ""
-          }
-        </div>
+        `
+        }
       `;
 
       const pullBtn = document.getElementById("btnCloudPullNow");
       if (pullBtn) {
         pullBtn.addEventListener("click", () => {
-          const val = extractKeyFromInputOrHash(document.getElementById("adminTeamKeyInput").value);
+          const val = extractKeyFromInputOrHash(document.getElementById("clientKeyInput").value);
           if (!val) {
-            window.SwiftFXApp.showToast("请输入团队授权口令");
+            window.SwiftFXApp.showToast("请输入授权密钥");
             return;
           }
           dealState.teamKey = val;
@@ -952,19 +1399,37 @@
         });
       }
 
-      const copyLinkBtn = document.getElementById("btnCopyFeishuLink");
-      if (copyLinkBtn) {
-        copyLinkBtn.addEventListener("click", () => {
-          const val = extractKeyFromInputOrHash(document.getElementById("adminTeamKeyInput").value) || dealState.teamKey;
-          const link = `${CLOUD_APP_URL}#teamkey=${encodeURIComponent(val)}`;
-          const msg = `【极速汇率 & 达人谈单ROI算账App】\n点击下方专属链接打开（iPhone Safari 点「分享 → 添加到主屏幕」即可独立全屏秒开），已自动绑定内部 SPU 结算价实时同步：\n${link}`;
-          window.SwiftFXApp.copyText(msg, "已复制飞书群通知话术与一键激活链接！");
+      const copyFullBtn = document.getElementById("btnCopyFullLink");
+      if (copyFullBtn) {
+        copyFullBtn.addEventListener("click", () => {
+          const k = extractKeyFromInputOrHash(document.getElementById("adminFullKeyInput").value) || dealState.teamKey;
+          const link = `${CLOUD_APP_URL}#fullkey=${encodeURIComponent(k)}`;
+          window.SwiftFXApp.copyText(
+            `【极速汇率 & 达人谈单算账 · 全权限管理专版】\n点击专属链接激活（含结算价、毛利与红黄双星选品库，请勿外传）：\n${link}`,
+            "已复制【全权限管理版】飞书专属链接！"
+          );
+        });
+      }
+
+      const copyLiteBtn = document.getElementById("btnCopyLiteLink");
+      if (copyLiteBtn) {
+        copyLiteBtn.addEventListener("click", () => {
+          const k = extractKeyFromInputOrHash(document.getElementById("adminLiteKeyInput").value) || dealState.adminLiteKey;
+          if (!k) {
+            window.SwiftFXApp.showToast("请先填写密钥 B（一线谈单脱敏密钥）");
+            return;
+          }
+          const link = `${CLOUD_APP_URL}#roikey=${encodeURIComponent(k)}`;
+          window.SwiftFXApp.copyText(
+            `【极速汇率 & 达人谈单 ROI 测算工具】\n点击链接打开（iPhone Safari 点「分享 → 添加到主屏幕」即可全屏秒开），已自动同步各国热销星级与达人 ROI 达标测算：\n${link}`,
+            "已复制【一线脱敏谈单版】飞书专属链接！"
+          );
         });
       }
 
       const pushBtn = document.getElementById("btnAdminCloudPush");
       if (pushBtn) {
-        pushBtn.addEventListener("click", publishCatalogToCloudFromMac);
+        pushBtn.addEventListener("click", publishDualCatalogToCloudFromMac);
       }
       return;
     }
@@ -972,31 +1437,30 @@
     if (dealState.updateTab === "import") {
       dEls.updateBody.innerHTML = `
         <div class="info-callout">
-          ${statsLine}<br>
-          支持直接选入财务或 ERP 导出的 <strong>Excel (<code>.xlsx</code>)、<code>.csv</code> 表格</strong> 或数据包（自动识别 <code>SPU系列 / SKU / 品名 / 结算价</code> 表头，0 值自动拦截防错算）。在电脑端导入后，切到「云端同步」点一下上传，全团队手机即自动同步！
+          支持导入财务/ERP 导出的 <strong>Excel (<code>.xlsx</code>)、<code>.csv</code> 表格</strong>（自动识别 <code>SPU系列 / SKU / 品名 / 结算价</code>，并支持可选列 <code>国内排名 / 越南排名 / 马来排名 / 印尼排名 / 菲律宾排名 / 巴西排名</code> 自动打红黄星标！）。导入后切到「云端同步」点一下上传，两套密钥包将自动同步更新！
         </div>
 
         <div class="form-group">
           <label class="form-label">更新方式</label>
           <select id="importMergeMode" class="form-select">
-            <option value="merge" selected>增量合并更新（推荐：上新品、局部调价格政策，保留原有其他产品）</option>
-            <option value="replace">全量覆盖替换（适用：导入新月度完整版集团结算价总表）</option>
+            <option value="merge" selected>增量合并更新（推荐：上新品、调价格或更新各国Top15排名，保留现有数据）</option>
+            <option value="replace">全量覆盖替换（适用：导入新月度完整版结算价总表）</option>
           </select>
         </div>
 
         <div class="form-group">
           <label class="form-label">新版本号标记</label>
-          <input id="importVersionLabel" class="form-input" type="text" value="${new Date().toISOString().slice(0, 10)} 价格政策更新版" />
+          <input id="importVersionLabel" class="form-input" type="text" value="${new Date().toISOString().slice(0, 10)} 价格与星级更新版" />
         </div>
 
         <div class="form-group">
-          <label class="form-label">选择本地 Excel (.xlsx) / .csv / .json / .enc 文件</label>
-          <input id="importFileInput" class="form-input" type="file" accept=".csv,.xlsx,.json,.enc,.txt" />
+          <label class="form-label">选择本地 Excel (.xlsx) / .csv / .json 文件</label>
+          <input id="importFileInput" class="form-input" type="file" accept=".csv,.xlsx,.json,.txt" />
         </div>
 
         <div style="display:flex;gap:8px;margin-top:12px">
-          <button id="btnDownloadCsvTpl" class="small-btn" style="flex:1;padding:10px">📥 下载新品导入 CSV 模板</button>
-          ${cat ? `<button id="btnExportJsonBackup" class="small-btn" style="flex:1;padding:10px">💾 导出当前价格库备份</button>` : ""}
+          <button id="btnDownloadCsvTpl" class="small-btn" style="flex:1;padding:10px">📥 下载结算价+星级导入模板</button>
+          ${cat ? `<button id="btnExportJsonBackup" class="small-btn" style="flex:1;padding:10px">💾 导出全权限备份包</button>` : ""}
         </div>
       `;
 
@@ -1010,10 +1474,10 @@
     if (dealState.updateTab === "manual") {
       dEls.updateBody.innerHTML = `
         <div class="info-callout">
-          新品刚上市还没进财务大表？在这里 5 秒手填录入（或输入已有 SKU 编码直接改结算价）。保存后在电脑端点「云端上传」即可分发给全团队。
+          新品刚上市尚未进大表？5 秒手填录入后，在电脑端点「一键双密钥加密上传」即可同步给管理层与一线团队（一线自动只见新品名称与 ROI 达标线，不见结算底价）。
         </div>
         <div class="form-group">
-          <label class="form-label">SPU 系列名称（必填，如：旗舰支架壳系列）</label>
+          <label class="form-label">SPU 系列名称（必填）</label>
           <input id="mSpuInput" class="form-input" type="text" placeholder="例如：旗舰磁吸支架壳" />
         </div>
         <div class="form-group">
@@ -1030,7 +1494,7 @@
             <input id="mSkuInput" class="form-input" type="text" placeholder="留空自动生成编码" />
           </div>
         </div>
-        <button id="btnSaveManualProduct" class="deal-primary-btn" style="width:100%;margin-top:6px">＋ 保存新品 / 更新结算价并带入测算</button>
+        <button id="btnSaveManualProduct" class="deal-primary-btn" style="width:100%;margin-top:6px">＋ 保存新品并带入测算</button>
       `;
 
       document.getElementById("btnSaveManualProduct").addEventListener("click", saveManualNewProduct);
@@ -1038,6 +1502,7 @@
   }
 
   async function handleFileImport(e) {
+    if (!isFullAccess()) return;
     const file = e.target.files && e.target.files[0];
     if (!file) return;
     const mergeMode = document.getElementById("importMergeMode").value;
@@ -1046,17 +1511,13 @@
 
     try {
       let nextCatalog = null;
-
       if (fname.endsWith(".xlsx")) {
         const ab = await file.arrayBuffer();
         const rows = await parseXlsxBuffer(ab);
         nextCatalog = buildCatalogFromRows(rows, dealState.catalog, mergeMode, verLabel);
       } else {
         const text = await file.text();
-        if (fname.endsWith(".enc") || text.includes("swiftfx-aes256gcm-v1")) {
-          const pwd = dealState.teamKey || window.prompt("请输入该加密价格包的授权口令：") || "";
-          nextCatalog = await decryptCatalogWithPasscode(text, pwd);
-        } else if (fname.endsWith(".json") || text.trim().startsWith("{")) {
+        if (fname.endsWith(".json") || text.trim().startsWith("{")) {
           const parsed = JSON.parse(text);
           if (parsed.schema === "swiftfx-product-pack-v1") {
             nextCatalog = parsed;
@@ -1069,19 +1530,19 @@
         }
       }
 
+      nextCatalog.accessRole = "full";
       dealState.catalog = nextCatalog;
       await saveCatalogToDevice(nextCatalog).catch(() => {});
       renderDealAll();
       renderUpdateModalBody();
-      window.SwiftFXApp.showToast(
-        `✅ 导入成功！当前共 ${nextCatalog.stats.spuCount} 个系列 / ${nextCatalog.stats.pricedSkuCount} 款有价 SKU`
-      );
+      window.SwiftFXApp.showToast(`✅ 导入成功！共 ${nextCatalog.stats.spuCount} 个系列 / ${nextCatalog.stats.pricedSkuCount} 款有价 SKU`);
     } catch (err) {
       window.SwiftFXApp.showToast(`导入失败：${err.message}`);
     }
   }
 
   async function saveManualNewProduct() {
+    if (!isFullAccess()) return;
     const spu = document.getElementById("mSpuInput").value.trim();
     const name = document.getElementById("mNameInput").value.trim() || spu;
     const price = parseFloat(document.getElementById("mPriceInput").value);
@@ -1098,26 +1559,27 @@
     ];
     const ver = `${new Date().toISOString().slice(0, 10)} 含新品更新版`;
     const nextCatalog = buildCatalogFromRows(rows, dealState.catalog, "merge", ver);
+    nextCatalog.accessRole = "full";
     dealState.catalog = nextCatalog;
     await saveCatalogToDevice(nextCatalog).catch(() => {});
 
-    applyPickedProduct(name, `${spu} · 手动录入/更新`, sku, price);
+    applyPickedProduct(name, `${spu} · 手动录入`, sku, price, 0, {});
     dEls.updateModal.classList.add("hidden");
   }
 
   function downloadCsvTemplate() {
     const csv =
-      "\uFEFFSPU系列名称,SKU编码,中文品名,人民币结算价(CNY),品类\n" +
-      "旗舰支架壳系列,DEMO-CASE-001,旗舰磁吸支架壳-6.9寸-黑色,85.00,手机壳\n" +
-      "高清钢化膜系列,DEMO-FILM-002,高清全屏保护膜-6.9寸(两片装),16.00,保护膜\n";
-    triggerDownload(csv, "极速汇率-新品与结算价导入模板.csv", "text/csv;charset=utf-8");
+      "\uFEFFSPU系列名称,SKU编码,中文品名,人民币结算价(CNY),品类,国内排名,越南排名,马来排名,印尼排名,菲律宾排名,巴西排名\n" +
+      "旗舰支架壳系列,DEMO-CASE-001,旗舰磁吸支架壳-6.9寸-黑色,85.00,手机壳,3,2,5,,,\n" +
+      "高清钢化膜系列,DEMO-FILM-002,高清全屏保护膜-6.9寸(两片装),16.00,保护膜,1,1,3,,,\n";
+    triggerDownload(csv, "极速汇率-新品结算价与各国星级导入模板.csv", "text/csv;charset=utf-8");
   }
 
   function exportLocalBackupJson() {
-    if (!dealState.catalog) return;
+    if (!isFullAccess() || !dealState.catalog) return;
     triggerDownload(
       JSON.stringify(dealState.catalog),
-      `极速汇率-产品结算价备份-${new Date().toISOString().slice(0, 10)}.swiftfx.json`,
+      `极速汇率-全权限结算价备份-${new Date().toISOString().slice(0, 10)}.swiftfx.json`,
       "application/json"
     );
   }
@@ -1146,11 +1608,20 @@
   function bindDealEvents() {
     dEls.tabFxBtn.addEventListener("click", () => switchPrimaryView("fx"));
     dEls.tabDealBtn.addEventListener("click", () => switchPrimaryView("deal"));
+    if (dEls.tabVcBtn) {
+      dEls.tabVcBtn.addEventListener("click", () => {
+        if (!isFullAccess()) {
+          window.SwiftFXApp.showToast("价值链测算仅对管理全权限密钥开放");
+          return;
+        }
+        switchPrimaryView("vc");
+      });
+    }
 
     dEls.teamKeyUnlockBtn.addEventListener("click", () => {
       const val = extractKeyFromInputOrHash(dEls.teamKeyQuickInput.value);
       if (!val) {
-        window.SwiftFXApp.showToast("请输入团队授权口令或粘贴飞书专属链接");
+        window.SwiftFXApp.showToast("请输入授权密钥或粘贴飞书专属链接");
         return;
       }
       dealState.teamKey = val;
@@ -1158,7 +1629,7 @@
     });
 
     dEls.openUpdateCenterBtn.addEventListener("click", () => openUpdateCenter("cloud"));
-    dEls.selectedSpuBox.addEventListener("click", openSpuPicker);
+    dEls.selectedSpuBox.addEventListener("click", () => openSpuPicker(null));
 
     dEls.channelPresetBar.addEventListener("click", (e) => {
       const btn = e.target.closest("[data-ch-preset]");
@@ -1166,7 +1637,6 @@
       const preset = COUNTRY_CHANNEL_PRESETS.find((x) => x.id === btn.getAttribute("data-ch-preset"));
       if (!preset) return;
 
-      // Convert current CNY selling price smoothly into the new country's local currency!
       const rates = window.SwiftFXApp.getEffectiveRates();
       const oldCnyToLoc = convertCurrency(1, "CNY", dealState.targetCurrency, rates);
       const oldLocVal = evaluateExpression(dealState.priceLocalExpr).value;
@@ -1225,9 +1695,15 @@
     dEls.copyDealCardBtn.addEventListener("click", copyDealSummaryCard);
 
     // SPU Picker Modal
-    dEls.closeSpuModal.addEventListener("click", () => dEls.spuModal.classList.add("hidden"));
+    dEls.closeSpuModal.addEventListener("click", () => {
+      dealState._externalPickerCtx = null;
+      dEls.spuModal.classList.add("hidden");
+    });
     dEls.spuModal.addEventListener("click", (e) => {
-      if (e.target === dEls.spuModal) dEls.spuModal.classList.add("hidden");
+      if (e.target === dEls.spuModal) {
+        dealState._externalPickerCtx = null;
+        dEls.spuModal.classList.add("hidden");
+      }
     });
     dEls.spuSearchInput.addEventListener("input", (e) => {
       dealState.pickerQuery = e.target.value;
@@ -1246,18 +1722,23 @@
       if (pmCard && dealState.catalog) {
         const pm = (dealState.catalog.pmSeries || []).find((x) => x.id === pmCard.getAttribute("data-pick-pm"));
         if (pm) {
-          applyPickedProduct(pm.name, `系列基准价 · ${pm.spec || pm.cat}`, pm.id, pm.price);
+          const val = isFullAccess() ? pm.price : pm.guardRef;
+          applyPickedProduct(pm.name, `${pm.cat}`, pm.id, val, pm.cnTier, pm.cTiers);
         }
         return;
       }
 
       const skuCard = e.target.closest("[data-pick-sku]");
-      if (skuCard) {
+      if (skuCard && dealState.catalog) {
+        const sIdx = Number(skuCard.getAttribute("data-pick-spu-idx"));
+        const parentSpu = (dealState.catalog.spuList || [])[sIdx] || {};
         applyPickedProduct(
           skuCard.getAttribute("data-pick-name"),
           `${skuCard.getAttribute("data-pick-ser")} · SKU: ${skuCard.getAttribute("data-pick-sku")}`,
           skuCard.getAttribute("data-pick-sku"),
-          skuCard.getAttribute("data-pick-price")
+          skuCard.getAttribute("data-pick-val"),
+          parentSpu.cnTier || 0,
+          parentSpu.cTiers || {}
         );
         return;
       }
@@ -1286,25 +1767,43 @@
     });
     dEls.updateTabBtns.forEach((btn) => {
       btn.addEventListener("click", () => {
-        dealState.updateTab = btn.getAttribute("data-utab");
+        const ut = btn.getAttribute("data-utab");
+        if (ut !== "cloud" && !isFullAccess()) return;
+        dealState.updateTab = ut;
         renderUpdateModalBody();
       });
     });
 
-    // Re-compute Deal Desk automatically whenever live FX rates fluctuate/refresh!
     window.SwiftFXApp.onRatesUpdated(() => {
       if (dealState.activeView === "deal") {
+        renderChannelSelectors();
         evaluateDealAndRender();
       }
     });
 
-    // Check Cloud OTA updates automatically when app returns to foreground
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "visible" && dealState.teamKey && navigator.onLine !== false) {
         checkCloudCatalogSync(false);
       }
     });
   }
+
+  window.FXDealBridge = {
+    getAccessRole,
+    isFullAccess,
+    getCatalog: () => dealState.catalog,
+    getActiveView: () => dealState.activeView,
+    switchPrimaryView,
+    openUpdateCenter,
+    renderStarBadgesHtml,
+    openExternalSpuPicker: (ctx) => openSpuPicker(ctx),
+    onAccessChanged: (fn) => {
+      if (typeof fn === "function") accessListeners.push(fn);
+    },
+    onViewChanged: (fn) => {
+      if (typeof fn === "function") viewListeners.push(fn);
+    }
+  };
 
   function initDealDesk() {
     cacheDealDom();

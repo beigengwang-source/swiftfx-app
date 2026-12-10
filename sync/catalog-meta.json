@@ -1,6 +1,8 @@
 {
-  "schema": "swiftfx-cloud-meta-v1",
+  "schema": "swiftfx-cloud-meta-v2",
   "version": "v2026.12.10",
-  "updatedAt": "2026-12-10T08:37:22.314Z",
-  "hash": "2a74c876f21ea4ab"
+  "updatedAt": "2026-12-10T09:09:42.873Z",
+  "hash": "a2484f4138a233af",
+  "fullHash": "a2484f4138a233af",
+  "liteHash": "1db9216368237cf8"
 }

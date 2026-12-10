@@ -3,15 +3,15 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>极速汇率 · 达人谈单算账</title>
-  <meta name="description" content="适配 iPhone 15-18 全系、iPhone Duo 折叠屏与 macOS 的实时多币种汇率换算、SPU结算价查询与 KOL/KOC 谈单 ROI 毛利测算工具。" />
+  <title>出海算账通 · 极速汇率 / 达人谈单 / 价值链测算</title>
+  <meta name="description" content="适配 iPhone 15-18 全系、iPhone Duo 折叠屏与 macOS 的实时多币种汇率换算、SPU结算价查询、KOL/KOC谈单 ROI 与线上线下国家价值链测算工具。" />
   <meta name="theme-color" content="#090d16" media="(prefers-color-scheme: dark)" />
   <meta name="theme-color" content="#f2f5fa" media="(prefers-color-scheme: light)" />
 
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="极速汇率" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="出海算账通" />
   <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png" />
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
   <link rel="manifest" href="./manifest.json" />
@@ -25,7 +25,7 @@
         <div class="brand-group">
           <div class="brand-logo">¥⇄$</div>
           <div class="brand-titles">
-            <div class="brand-name">极速汇率</div>
+            <div class="brand-name">出海算账通</div>
             <div class="status-line">
               <span id="statusDot" class="status-dot"></span>
               <span id="statusText">正在同步实时汇率…</span>
@@ -44,10 +44,11 @@
         </div>
       </div>
 
-      <!-- Primary Mode Switcher -->
-      <div class="nav-segment">
-        <button id="tabFxBtn" class="nav-seg-btn active" type="button">💱 极速汇率计算器</button>
-        <button id="tabDealBtn" class="nav-seg-btn" type="button">🎯 达人谈单 ROI 算账</button>
+      <!-- Primary Mode Switcher (3rd tab strictly hidden unless Key A Full Access!) -->
+      <div id="primaryNavSegment" class="nav-segment">
+        <button id="tabFxBtn" class="nav-seg-btn active" type="button">💱 极速汇率</button>
+        <button id="tabDealBtn" class="nav-seg-btn" type="button">🎯 达人谈单</button>
+        <button id="tabVcBtn" class="nav-seg-btn view-hidden" type="button">⛓️ 价值链</button>
       </div>
 
       <!-- FX Sub-toolbar -->
@@ -145,6 +146,34 @@
       <div class="deal-grid-layout">
         <!-- Left Column -->
         <div class="deal-left-col">
+          <!-- Card A: Stacked Country Policy (Top) + Local Currency (Bottom) — Zero Horizontal Swipe! -->
+          <section class="deal-card">
+            <div class="deal-card-header">
+              <div>
+                <div class="deal-card-title">🌍 谈判国家与当地币种</div>
+                <div id="managerRoleHint" style="font-size:0.69rem;color:var(--text-muted);margin-top:2px">点选国家即切为该国负责人选品视角（联动本国黄星热销榜）</div>
+              </div>
+            </div>
+
+            <div class="stacked-module-box">
+              <div class="module-step-label">
+                <span>① 谈判国家 / 价格政策站点（无需左右滑，点选即切换）</span>
+              </div>
+              <div id="channelPresetBar" class="country-grid-noswipe"></div>
+            </div>
+
+            <div class="stacked-module-box">
+              <div class="module-step-label">
+                <span>② 当地结算币种（自动跟随国家，也可单独改币种）</span>
+              </div>
+              <div class="currency-bar-row">
+                <select id="dealCurrencySelect" class="deal-select"></select>
+                <span id="currencyLiveRatePill" class="currency-live-pill">1 CNY = --</span>
+              </div>
+            </div>
+          </section>
+
+          <!-- Card B: Product SPU / Settlement Cost with Dual-Star (Red CN + Yellow Country) Badges -->
           <section class="deal-card">
             <div class="deal-card-header">
               <div style="min-width:0;flex:1">
@@ -156,7 +185,7 @@
 
             <div id="unlockBanner" class="unlock-banner view-hidden">
               <div style="font-size:0.75rem;font-weight:700;color:var(--accent)">🔐 首次激活内部 SPU 结算价自动同步</div>
-              <div style="font-size:0.71rem;color:var(--text-secondary);margin-top:2px">输入团队授权口令（或粘贴飞书专属激活链接），后续每次打开自动获取最新价格与新品</div>
+              <div style="font-size:0.71rem;color:var(--text-secondary);margin-top:2px">输入团队授权口令（或粘贴飞书专属激活链接），后续每次打开自动获取最新价格与星级榜</div>
               <div class="unlock-row">
                 <input id="teamKeyQuickInput" class="deal-input" style="height:2.15rem;font-size:0.8rem" type="text" placeholder="输入团队口令或粘贴飞书链接" />
                 <button id="teamKeyUnlockBtn" class="small-btn primary" style="white-space:nowrap;padding:0 12px" type="button">一键同步</button>
@@ -168,37 +197,29 @@
                 <div id="spuTitleText" class="spu-title-text">选择或输入产品系列</div>
                 <span class="spu-pick-btn">🔍 选 SPU / 搜 SKU</span>
               </div>
+              <div id="selectedStarRow" class="star-badges-row"></div>
               <div class="spu-sub-line">
-                <span id="spuSubText">点此从 SPU 结算价库中检索带入</span>
+                <span id="spuSubText">点此从 SPU 结算价库中检索带入（红星=国内热销 · 黄星=本国热销）</span>
               </div>
             </div>
 
-            <div class="deal-row-2">
-              <div class="field-box">
-                <label class="field-label" for="costCnyInput">
-                  <span>人民币结算价 (¥)</span>
-                  <span style="color:var(--accent)">可填算式</span>
-                </label>
-                <input id="costCnyInput" class="deal-input" type="text" inputmode="decimal" value="85" placeholder="如 85 或 (85+15)" />
-                <div id="costLocalHint" class="field-helper highlight"></div>
-              </div>
-
-              <div class="field-box">
-                <label class="field-label" for="dealCurrencySelect">谈判国家 / 当地币</label>
-                <select id="dealCurrencySelect" class="deal-select"></select>
-                <div class="field-helper">随实时波动汇率自动换算</div>
-              </div>
+            <div id="costFieldWrap" style="margin-top:9px" class="field-box">
+              <label class="field-label" for="costCnyInput">
+                <span>人民币结算价 (¥ CNY)</span>
+                <span style="color:var(--accent)">支持括号与四则算式</span>
+              </label>
+              <input id="costCnyInput" class="deal-input" type="text" inputmode="decimal" value="85" placeholder="如 85 或 (85+15)" />
+              <div id="costLocalHint" class="field-helper highlight"></div>
             </div>
           </section>
 
+          <!-- Card C: Fan Selling Price & KOL Negotiation Terms -->
           <section class="deal-card">
             <div class="deal-card-header">
-              <div class="deal-card-title">🤝 价格政策与 KOL / KOC 谈判条件</div>
+              <div class="deal-card-title">🤝 粉丝售价与 KOL / KOC 报价条件</div>
             </div>
 
-            <div id="channelPresetBar" class="channel-preset-scroll"></div>
-
-            <div class="deal-row-2">
+            <div class="deal-row-2" style="margin-top:2px">
               <div class="field-box">
                 <label class="field-label" for="priceLocalInput">
                   <span>粉丝到手价(当地币)</span>
@@ -277,6 +298,360 @@
         </section>
       </div>
     </main>
+
+    <!-- ================================================================
+         VIEW 3: Country × Platform × Online/Offline Value-Chain Waterfall
+         (Strictly Full-Access Management Role Only; 4 Collapsible Macro-Modules)
+         ================================================================ -->
+    <main id="vcWorkspace" class="deal-workspace view-hidden">
+      <div class="deal-grid-layout">
+        <!-- Left Column: Country/Channel/Category Anchor + 4 Collapsible Macro-Modules -->
+        <div class="deal-left-col">
+          <!-- Card 1: Country, Online/Offline Business Type, Platform & Category -->
+          <section class="deal-card">
+            <div class="deal-card-header">
+              <div style="min-width:0;flex:1">
+                <div class="deal-card-title">🌍 经营国家 · 线上/线下业态 · 品类</div>
+                <div style="margin-top:3px;display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+                  <span id="vcTemplateBadge" class="vc-tpl-badge">行业参考基线(可改可存)</span>
+                </div>
+              </div>
+              <div class="vc-tpl-actions">
+                <button id="vcSaveTplBtn" class="sync-badge-btn" type="button" title="将当前修改后的税率与渠道费率保存在本机">💾 存模板</button>
+                <button id="vcResetTplBtn" class="sync-badge-btn" style="background:var(--bg-app);color:var(--text-secondary)" type="button" title="恢复默认参考基线">↺ 默认</button>
+              </div>
+            </div>
+
+            <div class="stacked-module-box">
+              <div class="module-step-label">
+                <span>① 目标经营国家（自动带出本国强制税率与币种）</span>
+              </div>
+              <div id="vcCountryGrid" class="country-grid-noswipe"></div>
+              <div class="currency-bar-row" style="margin-top:7px">
+                <select id="vcLocalCurrencySelect" class="deal-select"></select>
+                <span id="vcRatePill" class="currency-live-pill">1 CNY = --</span>
+              </div>
+            </div>
+
+            <div class="stacked-module-box">
+              <div class="module-step-label">
+                <span>② 业务模式与平台/渠道选择</span>
+              </div>
+              <div class="vc-biz-switch">
+                <button id="vcBizOnlineBtn" class="vc-biz-btn active" type="button">🌐 线上电商 B2C</button>
+                <button id="vcBizOfflineBtn" class="vc-biz-btn" type="button">🏬 线下渠道 B2B / KA</button>
+              </div>
+              <div id="vcChannelBar" class="vc-chip-wrap" style="margin-top:7px"></div>
+              <div id="vcChannelDesc" class="vc-micro-note"></div>
+            </div>
+
+            <div class="stacked-module-box">
+              <div class="module-step-label">
+                <span>③ 产品品类与货本 / 售价定锚（联动进口关税与物流）</span>
+              </div>
+              <div id="vcCategoryBar" class="vc-chip-wrap"></div>
+
+              <div id="vcPickSpuBox" class="selected-spu-box" style="margin-top:8px">
+                <div class="spu-top-line">
+                  <div id="vcSpuTitle" class="spu-title-text">选择产品 SPU 系列带入结算价</div>
+                  <span class="spu-pick-btn">🔍 选 SPU</span>
+                </div>
+                <div id="vcSpuStars" class="star-badges-row"></div>
+                <div class="spu-sub-line">
+                  <span id="vcSpuSub">点此从 SPU 结算价库中检索带入</span>
+                </div>
+              </div>
+
+              <div id="vcModeBar" class="vc-mode-bar" style="margin-top:8px"></div>
+
+              <div class="deal-row-2" style="margin-top:8px">
+                <div class="field-box">
+                  <label class="field-label" for="vcCogsInput">
+                    <span>人民币结算价 (¥)</span>
+                    <span style="color:var(--accent)">支持算式</span>
+                  </label>
+                  <input id="vcCogsInput" class="deal-input" type="text" inputmode="decimal" value="42" />
+                  <div id="vcCogsHint" class="field-helper highlight"></div>
+                </div>
+
+                <!-- Forward Price Box -->
+                <div id="vcForwardPriceWrap" class="field-box">
+                  <label class="field-label" for="vcPriceLocalInput">
+                    <span id="vcPriceLocalLabel">终端含税成交价</span>
+                  </label>
+                  <input id="vcPriceLocalInput" class="deal-input" type="text" inputmode="decimal" />
+                  <div id="vcPriceLocalHint" class="field-helper highlight"></div>
+                </div>
+
+                <!-- Reverse Target CM2% Box -->
+                <div id="vcReverseTargetWrap" class="field-box view-hidden">
+                  <label class="field-label" for="vcTargetCm2Input">
+                    <span>目标净利率 CM2 (%)</span>
+                  </label>
+                  <input id="vcTargetCm2Input" class="deal-input" type="text" inputmode="decimal" value="15" />
+                  <div class="field-helper">自动反推所需售价</div>
+                </div>
+              </div>
+
+              <div id="vcCnyMirrorRow" class="field-box" style="margin-top:7px">
+                <div class="vc-cny-mirror-inline">
+                  <label id="vcPriceCnyLabel" for="vcPriceCnyInput" style="font-size:0.72rem;font-weight:600;color:var(--text-secondary);white-space:nowrap">或填折人民币价 (¥)：</label>
+                  <input id="vcPriceCnyInput" class="deal-input" style="height:2.05rem;font-size:0.82rem;flex:1" type="text" inputmode="decimal" placeholder="与本币双向自动互转" />
+                  <span id="vcPriceCnyHint" class="currency-live-pill">倍率 --</span>
+                </div>
+                <div id="vcSolvedPriceHint" class="field-helper highlight" style="margin-top:3px"></div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Card 2: 4 Collapsible Expense Macro-Modules (Default Collapsed with Live Header Rollup!) -->
+          <section class="deal-card">
+            <div class="deal-card-header" style="margin-bottom:8px">
+              <div>
+                <div class="deal-card-title">🧩 四大费用板块（顶栏自动汇总 · 点按展开调细项）</div>
+                <div style="font-size:0.68rem;color:var(--text-muted);margin-top:2px">默认精简收起免翻页，顶栏实时显示各板块总费率与金额</div>
+              </div>
+              <button id="vcToggleAllModsBtn" class="vc-mini-link-btn" type="button">▾ 展开全部细项</button>
+            </div>
+
+            <div class="vc-accordion-stack">
+              <!-- Macro-Module 1: Mandatory Country Taxes & Customs -->
+              <div id="vcModTaxCard" class="vc-mod-card">
+                <button id="vcModTaxHead" class="vc-mod-head" type="button">
+                  <div class="vc-mod-head-left">
+                    <div class="vc-mod-head-title">🏛️ 国家强制税费与关税</div>
+                    <div id="vcModTaxSub" class="vc-mod-head-sub">自动带出本国流转税与品类关税</div>
+                  </div>
+                  <div class="vc-mod-head-right">
+                    <span id="vcModTaxSummary" class="vc-mod-badge">--</span>
+                    <span class="vc-mod-chevron">▾</span>
+                  </div>
+                </button>
+                <div class="vc-mod-body">
+                  <div class="deal-row-2">
+                    <div class="field-box">
+                      <label id="vcVatLabel" class="field-label" for="vcVatInput">本国流转税 (%)</label>
+                      <input id="vcVatInput" class="deal-input" type="text" inputmode="decimal" />
+                    </div>
+                    <div class="field-box">
+                      <label class="field-label" for="vcVatModeSelect">流转税计税口径</label>
+                      <select id="vcVatModeSelect" class="deal-select" style="width:100%">
+                        <option value="inclusive">价内含税分离 ÷(1+税率)</option>
+                        <option value="addon">按成交额价外直扣</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div class="deal-row-2" style="margin-top:8px">
+                    <div class="field-box">
+                      <label class="field-label" for="vcTariffInput">目的国进口关税 (%)</label>
+                      <input id="vcTariffInput" class="deal-input" type="text" inputmode="decimal" />
+                    </div>
+                    <div class="field-box">
+                      <label class="field-label" for="vcTariffBaseSelect">关税计征基数</label>
+                      <select id="vcTariffBaseSelect" class="deal-select" style="width:100%">
+                        <option value="cif">按 CIF 货值 (结算价+头程)</option>
+                        <option value="retail">按前台成交零售价</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div id="vcTariffFobNote" class="vc-micro-note view-hidden" style="margin-top:6px"></div>
+                </div>
+              </div>
+
+              <!-- Macro-Module 2: Platform Fees (Online) / Channel Margins & Rebates (Offline) -->
+              <div id="vcModPlatCard" class="vc-mod-card">
+                <button id="vcModPlatHead" class="vc-mod-head" type="button">
+                  <div class="vc-mod-head-left">
+                    <div id="vcModPlatTitle" class="vc-mod-head-title">🛍️ 平台佣金与退货售后</div>
+                    <div id="vcModPlatSub" class="vc-mod-head-sub">按平台行业扣点自动带出</div>
+                  </div>
+                  <div class="vc-mod-head-right">
+                    <span id="vcModPlatSummary" class="vc-mod-badge">--</span>
+                    <span class="vc-mod-chevron">▾</span>
+                  </div>
+                </button>
+                <div class="vc-mod-body">
+                  <!-- Online B2C Platform Fields -->
+                  <div id="vcOnlinePlatFields">
+                    <div class="deal-row-3" style="margin-top:0">
+                      <div class="field-box">
+                        <label class="field-label" for="vcPlatCommInput">平台佣金%</label>
+                        <input id="vcPlatCommInput" class="deal-input" type="text" inputmode="decimal" />
+                      </div>
+                      <div class="field-box">
+                        <label class="field-label" for="vcPayPromoInput">支付+活动包%</label>
+                        <input id="vcPayPromoInput" class="deal-input" type="text" inputmode="decimal" />
+                      </div>
+                      <div class="field-box">
+                        <label class="field-label" for="vcReturnLossInput">退货净损率%</label>
+                        <input id="vcReturnLossInput" class="deal-input" type="text" inputmode="decimal" />
+                      </div>
+                    </div>
+                    <div class="field-box" style="margin-top:8px">
+                      <label class="field-label" for="vcPromoDiscInput">
+                        <span>页面划线标牌折扣率 %（可选，0=无虚高划线）</span>
+                      </label>
+                      <input id="vcPromoDiscInput" class="deal-input" type="text" inputmode="decimal" value="0" />
+                    </div>
+                  </div>
+
+                  <!-- Offline B2B Channel Margin & Rebate Fields -->
+                  <div id="vcOfflineChanFields" class="view-hidden">
+                    <div class="deal-row-3" style="margin-top:0">
+                      <div class="field-box">
+                        <label class="field-label" for="vcRetailerMarginInput">门店/KA毛利%</label>
+                        <input id="vcRetailerMarginInput" class="deal-input" type="text" inputmode="decimal" />
+                      </div>
+                      <div class="field-box">
+                        <label class="field-label" for="vcDistMarginInput">总代毛利%</label>
+                        <input id="vcDistMarginInput" class="deal-input" type="text" inputmode="decimal" />
+                      </div>
+                      <div class="field-box">
+                        <label class="field-label" for="vcSubDistMarginInput">二批毛利%</label>
+                        <input id="vcSubDistMarginInput" class="deal-input" type="text" inputmode="decimal" />
+                      </div>
+                    </div>
+                    <div class="deal-row-3" style="margin-top:8px">
+                      <div class="field-box">
+                        <label class="field-label" for="vcRebateMdfInput">返利陈列%</label>
+                        <input id="vcRebateMdfInput" class="deal-input" type="text" inputmode="decimal" />
+                      </div>
+                      <div class="field-box">
+                        <label class="field-label" for="vcRmaSpareInput">售后备机%</label>
+                        <input id="vcRmaSpareInput" class="deal-input" type="text" inputmode="decimal" />
+                      </div>
+                      <div class="field-box">
+                        <label class="field-label" for="vcCreditTermInput">账期资金%</label>
+                        <input id="vcCreditTermInput" class="deal-input" type="text" inputmode="decimal" />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Macro-Module 3: Cross-Border First-Leg & Local Fulfillment -->
+              <div id="vcModLogCard" class="vc-mod-card">
+                <button id="vcModLogHead" class="vc-mod-head" type="button">
+                  <div class="vc-mod-head-left">
+                    <div class="vc-mod-head-title">🚢 跨境头程与本地履约</div>
+                    <div id="vcModLogSub" class="vc-mod-head-sub">按品类普货/纯电DG/泡重带出</div>
+                  </div>
+                  <div class="vc-mod-head-right">
+                    <span id="vcModLogSummary" class="vc-mod-badge">--</span>
+                    <span class="vc-mod-chevron">▾</span>
+                  </div>
+                </button>
+                <div class="vc-mod-body">
+                  <div id="vcIncotermRow" class="vc-biz-switch view-hidden" style="margin-bottom:8px">
+                    <button id="vcIncotermFobBtn" class="vc-biz-btn active" type="button">⚓ FOB 离岸交货 (买方自提清关)</button>
+                    <button id="vcIncotermDdpBtn" class="vc-biz-btn" type="button">🚚 DDP 完税送仓 (我方包税到门)</button>
+                  </div>
+                  <div class="deal-row-2">
+                    <div class="field-box">
+                      <label class="field-label" for="vcFirstLegInput">跨境头程干线 (¥/件)</label>
+                      <input id="vcFirstLegInput" class="deal-input" type="text" inputmode="decimal" />
+                    </div>
+                    <div class="field-box">
+                      <label class="field-label" for="vcFulfillInput">本地尾程 / FBA / 送仓</label>
+                      <div class="inline-fee-group">
+                        <input id="vcFulfillInput" class="deal-input" type="text" inputmode="decimal" />
+                        <select id="vcFulfillCurrSelect" class="deal-select"></select>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Macro-Module 4: Marketing, Ads & KOL -->
+              <div id="vcModMktCard" class="vc-mod-card">
+                <button id="vcModMktHead" class="vc-mod-head" type="button">
+                  <div class="vc-mod-head-left">
+                    <div id="vcModMktTitle" class="vc-mod-head-title">📣 广告投流与达人推广</div>
+                    <div id="vcModMktSub" class="vc-mod-head-sub">支持冲榜/稳态/利润期一键切换</div>
+                  </div>
+                  <div class="vc-mod-head-right">
+                    <span id="vcModMktSummary" class="vc-mod-badge">--</span>
+                    <span class="vc-mod-chevron">▾</span>
+                  </div>
+                </button>
+                <div class="vc-mod-body">
+                  <div id="vcOnlineMktFields">
+                    <div id="vcStageBar" class="vc-stage-bar"></div>
+                    <div class="deal-row-2" style="margin-top:8px">
+                      <div class="field-box">
+                        <label class="field-label" for="vcAdTacosInput">站内广告 TACoS (%)</label>
+                        <input id="vcAdTacosInput" class="deal-input" type="text" inputmode="decimal" />
+                      </div>
+                      <div class="field-box">
+                        <label class="field-label" for="vcKolMktInput">达人佣金与站外 (%)</label>
+                        <input id="vcKolMktInput" class="deal-input" type="text" inputmode="decimal" />
+                      </div>
+                    </div>
+                  </div>
+                  <div id="vcOfflineMktFields" class="view-hidden">
+                    <div class="field-box">
+                      <label class="field-label" for="vcCoMktInput">线下市场共建 / 门店导购促销支持 % (占供货额)</label>
+                      <input id="vcCoMktInput" class="deal-input" type="text" inputmode="decimal" />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <!-- Right Column: Executive Verdict, 100% Revenue Breakdown & Collapsible 3-Currency Waterfall Table -->
+        <section class="deal-card">
+          <div class="deal-card-header">
+            <div>
+              <div class="deal-card-title">📊 价值链经营总结与三币种对账总表</div>
+              <div style="font-size:0.68rem;color:var(--text-muted);margin-top:2px">默认按大板块汇总一眼对清总数，点板块行可展开细分小项</div>
+            </div>
+          </div>
+
+          <div id="vcVerdictBanner" class="verdict-banner healthy">
+            <div id="vcVerdictTitle" class="verdict-title">正在计算…</div>
+            <div id="vcVerdictAdvice" class="verdict-advice"></div>
+          </div>
+
+          <div id="vcKpiGrid" class="kpi-grid"></div>
+
+          <!-- 100% Revenue Allocation Stacked Color Bar -->
+          <div class="vc-stack-box">
+            <div id="vcStackBar" class="vc-stack-bar"></div>
+            <div id="vcStackLegend" class="vc-stack-legend"></div>
+          </div>
+
+          <!-- 3-Currency Waterfall Table Header Controls -->
+          <div class="vc-table-toolbar">
+            <div style="display:flex;align-items:center;gap:5px;min-width:0">
+              <span style="font-size:0.72rem;font-weight:700;color:var(--text-secondary);white-space:nowrap">第3币种:</span>
+              <select id="vcThirdCurrencySelect" class="vc-third-select" title="任选第三对照币种"></select>
+            </div>
+            <button id="vcToggleTableRowsBtn" class="vc-mini-link-btn" type="button">▾ 展开表内明细</button>
+          </div>
+
+          <div class="vc-table-wrap">
+            <table class="vc-triple-table">
+              <thead>
+                <tr>
+                  <th class="vc-th-name">费用/毛利板块</th>
+                  <th id="vcTableHeadLocal" class="vc-th-num">当地币</th>
+                  <th class="vc-th-num">人民币(¥)</th>
+                  <th id="vcTableHeadThird" class="vc-th-num">USD($)</th>
+                  <th id="vcTableHeadPct" class="vc-th-pct">占比%</th>
+                </tr>
+              </thead>
+              <tbody id="vcTableBody"></tbody>
+            </table>
+          </div>
+
+          <div class="deal-action-bar">
+            <button id="vcCopyCardBtn" class="deal-primary-btn" type="button">📋 一键复制三币种价值链测算卡（发飞书汇报）</button>
+          </div>
+        </section>
+      </div>
+    </main>
   </div>
 
   <!-- Modal 1: Add / Manage Currencies -->
@@ -322,9 +697,9 @@
     </div>
   </div>
 
-  <!-- Modal 3: SPU Series & 14,455 SKU Fast Selector (Occlusion-Free) -->
+  <!-- Modal 3: SPU Series & 14,455 SKU Fast Selector (Dual-Star Country-Aware) -->
   <div id="spuModal" class="modal-backdrop hidden">
-    <div class="modal-sheet" style="max-width:580px">
+    <div class="modal-sheet" style="max-width:600px">
       <div class="modal-header">
         <div class="modal-title">选择产品 SPU 系列或搜索 SKU 结算价</div>
         <button id="closeSpuModal" class="modal-close">✕</button>
@@ -332,7 +707,8 @@
       <div class="modal-search-bar">
         <input id="spuSearchInput" class="search-input" type="search" placeholder="搜机型/系列/编码，如 17 Pro Max / 18 / S26 / SKU编码…" />
       </div>
-      <div id="spuCatBar" class="cat-filter-bar"></div>
+      <div id="spuStarLegend" class="star-legend-bar"></div>
+      <div id="spuCatBar" class="cat-grid-noswipe"></div>
       <div id="spuListContainer" class="modal-body"></div>
     </div>
   </div>
@@ -385,7 +761,9 @@
   <script src="./engine.js"></script>
   <script src="./preloaded-catalog.js"></script>
   <script src="./deal-engine.js"></script>
+  <script src="./valuechain-engine.js"></script>
   <script src="./app.js"></script>
   <script src="./deal-ui.js"></script>
+  <script src="./valuechain-ui.js"></script>
 </body>
 </html>

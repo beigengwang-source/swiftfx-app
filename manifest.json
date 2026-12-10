@@ -1,7 +1,7 @@
 {
-  "name": "极速汇率 · SwiftFX",
-  "short_name": "极速汇率",
-  "description": "多币种实时波动汇率换算、内置计算器与锁定结算汇率工具（适配 iPhone 17 Pro Max 与 macOS）",
+  "name": "出海算账通 · 汇率/谈单/价值链",
+  "short_name": "出海算账通",
+  "description": "多币种实时波动汇率换算、达人谈单 ROI 保本测算与线上线下国家价值链测算工具（适配 iPhone 15-18 全系、Duo 与 macOS）",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

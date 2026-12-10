@@ -4,17 +4,18 @@
 
 (function (root) {
   const COUNTRY_CHANNEL_PRESETS = [
-    { id: "vn_tk", label: "🇻🇳 越南 TikTok", currency: "VND", platformFeePct: 22, returnCancelPct: 15 },
-    { id: "vn_sp", label: "🇻🇳 越南 Shopee", currency: "VND", platformFeePct: 20, returnCancelPct: 12 },
-    { id: "id_tk", label: "🇮🇩 印尼 TK/SP", currency: "IDR", platformFeePct: 21, returnCancelPct: 12 },
-    { id: "my_sp", label: "🇲🇾 马来 SP/TK", currency: "MYR", platformFeePct: 18, returnCancelPct: 10 },
-    { id: "ph_sp", label: "🇵🇭 菲律宾 SP/TK", currency: "PHP", platformFeePct: 19, returnCancelPct: 12 },
-    { id: "sg_sp", label: "🇸🇬 新加坡 SP", currency: "SGD", platformFeePct: 16, returnCancelPct: 8 },
-    { id: "in_amz", label: "🇮🇳 印度市场", currency: "INR", platformFeePct: 24, returnCancelPct: 14 },
-    { id: "br_ml", label: "🇧🇷 巴西市场", currency: "BRL", platformFeePct: 32, returnCancelPct: 12 },
-    { id: "ru_oz", label: "🇷🇺 俄罗斯市场", currency: "RUB", platformFeePct: 25, returnCancelPct: 12 },
-    { id: "gb_tk", label: "🇬🇧 英国 TikTok", currency: "GBP", platformFeePct: 23, returnCancelPct: 12 },
-    { id: "th_tk", label: "🇹🇭 泰国 TK/SP", currency: "THB", platformFeePct: 20, returnCancelPct: 11 }
+    { id: "vn_tk", label: "🇻🇳 越南 TikTok", countryCode: "VN", countryName: "越南", currency: "VND", platformFeePct: 22, returnCancelPct: 15 },
+    { id: "vn_sp", label: "🇻🇳 越南 Shopee", countryCode: "VN", countryName: "越南", currency: "VND", platformFeePct: 20, returnCancelPct: 12 },
+    { id: "my_sp", label: "🇲🇾 马来西亚", countryCode: "MY", countryName: "马来", currency: "MYR", platformFeePct: 18, returnCancelPct: 10 },
+    { id: "id_tk", label: "🇮🇩 印度尼西亚", countryCode: "ID", countryName: "印尼", currency: "IDR", platformFeePct: 21, returnCancelPct: 12 },
+    { id: "ph_sp", label: "🇵🇭 菲律宾", countryCode: "PH", countryName: "菲律宾", currency: "PHP", platformFeePct: 19, returnCancelPct: 12 },
+    { id: "sg_sp", label: "🇸🇬 新加坡", countryCode: "SG", countryName: "新加坡", currency: "SGD", platformFeePct: 16, returnCancelPct: 8 },
+    { id: "th_tk", label: "🇹🇭 泰国", countryCode: "TH", countryName: "泰国", currency: "THB", platformFeePct: 20, returnCancelPct: 11 },
+    { id: "in_amz", label: "🇮🇳 印度", countryCode: "IN", countryName: "印度", currency: "INR", platformFeePct: 24, returnCancelPct: 14 },
+    { id: "br_ml", label: "🇧🇷 巴西", countryCode: "BR", countryName: "巴西", currency: "BRL", platformFeePct: 32, returnCancelPct: 12 },
+    { id: "ru_oz", label: "🇷🇺 俄罗斯", countryCode: "RU", countryName: "俄罗斯", currency: "RUB", platformFeePct: 25, returnCancelPct: 12 },
+    { id: "gb_tk", label: "🇬🇧 英国", countryCode: "GB", countryName: "英国", currency: "GBP", platformFeePct: 23, returnCancelPct: 12 },
+    { id: "us_gen", label: "🌐 美元通用", countryCode: "US", countryName: "通用", currency: "USD", platformFeePct: 18, returnCancelPct: 10 }
   ];
 
   /**
@@ -236,6 +237,192 @@
 
   function clamp(v, min, max) {
     return Math.min(max, Math.max(min, v));
+  }
+
+  /**
+   * Strict Desensitized Mode (Option 2 — Key B: Frontline BD / KOL Negotiator)
+   * Zero settlement price, zero unit/total gross profit, zero margin %, zero break-even units,
+   * zero max flat-fee counter-offer ceiling, and zero sample-cost leakage.
+   * Only outputs:
+   *   1. Feasibility Traffic-Light Verdict (Green / Yellow / Red)
+   *   2. Estimated Book Net Sales ROAS vs Required Target ROAS Line (rounded to 0.1x step)
+   *   3. Public volume & Net GMV / Direct KOL Fee breakdown
+   */
+  function calculateKolDealLite(params, fxEngine, effectiveUsdRates) {
+    const guardCostCny = Number(params.guardRefCny);
+    const targetCurrency = params.targetCurrency || "VND";
+    const cnyToLocal = fxEngine.convertCurrency(1, "CNY", targetCurrency, effectiveUsdRates);
+
+    if (!(guardCostCny > 0)) {
+      return {
+        ok: false,
+        mode: "lite",
+        reason: "MISSING_REF",
+        message: "该产品暂未配置公司 ROI 核算基准，请联系管理员更新产品库后再测算。"
+      };
+    }
+
+    if (!(cnyToLocal > 0)) {
+      return {
+        ok: false,
+        mode: "lite",
+        reason: "MISSING_FX",
+        message: "目标币种汇率无效，请检查汇率设置。"
+      };
+    }
+
+    const priceLocal = Math.max(0, Number(params.priceLocal) || 0);
+    const priceCny = priceLocal / cnyToLocal;
+
+    const platformFeePct = clamp(Number(params.platformFeePct) || 0, 0, 95);
+    const returnCancelPct = clamp(Number(params.returnCancelPct) || 0, 0, 95);
+    const kolCommissionPct = clamp(Number(params.kolCommissionPct) || 0, 0, 95);
+
+    const flatFeeAmount = Math.max(0, Number(params.flatFeeAmount) || 0);
+    const flatFeeCurrency = params.flatFeeCurrency || targetCurrency;
+    const flatFeeCny = fxEngine.convertCurrency(flatFeeAmount, flatFeeCurrency, "CNY", effectiveUsdRates);
+    const flatFeeLocal = flatFeeCny * cnyToLocal;
+
+    const sampleQty = Math.max(0, Number(params.sampleQty) || 0);
+    const estGrossOrders = Math.max(0, Number(params.estGrossOrders) || 0);
+    const netRetentionRatio = 1 - returnCancelPct / 100;
+    const estNetUnits = estGrossOrders * netRetentionRatio;
+
+    const estNetGmvCny = estNetUnits * priceCny;
+    const estNetGmvLocal = estNetGmvCny * cnyToLocal;
+
+    // Publicly displayed direct KOL fee (Flat Fee + Commission ONLY — never includes sample*cost!)
+    const kolCommUnitCny = priceCny * (kolCommissionPct / 100);
+    const directKolSpendCny = flatFeeCny + estNetUnits * kolCommUnitCny;
+    const directKolSpendLocal = directKolSpendCny * cnyToLocal;
+
+    const estBookRoas = directKolSpendCny > 0 ? estNetGmvCny / directKolSpendCny : null;
+
+    // Internal guarded profitability & required ROAS threshold calculation (never exposed as raw cost/margin)
+    const platFeeUnitCny = priceCny * (platformFeePct / 100);
+    const unitContribBeforeKol = priceCny - platFeeUnitCny - guardCostCny;
+    const unitContribAfterComm = unitContribBeforeKol - kolCommUnitCny;
+    const internalSampleBurden = sampleQty * guardCostCny;
+    const internalNetSurplus = estNetUnits * unitContribAfterComm - flatFeeCny - internalSampleBurden;
+    const internalSurplusRatio = estNetGmvCny > 0 ? internalNetSurplus / estNetGmvCny : -1;
+
+    // Required Book ROAS threshold (step-quantized to 0.1x with safety floor so cost cannot be reverse-engineered)
+    let requiredBookRoas = null;
+    if (priceCny > 0 && unitContribBeforeKol > priceCny * 0.06) {
+      // Max allowable total KOL spend ratio (with 8% target net safety margin)
+      const maxAllowableKolRatio = Math.max(0.05, (unitContribBeforeKol / priceCny) - 0.08);
+      const rawReqRoas = 1 / maxAllowableKolRatio;
+      requiredBookRoas = Math.max(1.6, Math.ceil(rawReqRoas * 10) / 10);
+    }
+
+    let verdict = "healthy";
+    let verdictTitle = "🟢 符合公司 ROI 标准 · 可推进合作";
+    let verdictAdvice = "当前报价条件与预估产出的账面净销 ROAS 高于公司达标门槛，可按流程推进合作。";
+
+    if (priceLocal <= 0) {
+      verdict = "pending";
+      verdictTitle = "⚪ 请输入粉丝到手价与达人条件";
+      verdictAdvice = "填写成交售价、达人报价及预估单量后，系统将自动判定是否符合公司 ROI 标准。";
+    } else if (unitContribAfterComm <= 0 || requiredBookRoas === null) {
+      verdict = "loss_unit";
+      verdictTitle = "🔴 未达公司定价与佣金底线 · 禁止签约";
+      verdictAdvice = "当前粉丝到手价偏低或达人佣金比例过高，单笔交易无法满足公司 ROI 底线要求，请上调成交价或下调佣金比例。";
+    } else if (internalNetSurplus < 0 || (estBookRoas !== null && estBookRoas < requiredBookRoas * 0.92)) {
+      verdict = "loss_volume";
+      verdictTitle = "🔴 未达公司 ROI 达标线 · 禁止按此条件签约";
+      verdictAdvice = "当前预估账面净销 ROAS 低于公司要求门槛，请压低达人固定坑位费、降低佣金比例或改谈纯佣合作。";
+    } else if (internalSurplusRatio < 0.08 || (estBookRoas !== null && estBookRoas < requiredBookRoas)) {
+      verdict = "tight";
+      verdictTitle = "🟡 处于 ROI 临界区间 · 建议压价或加保量约定";
+      verdictAdvice = "当前合作条件贴近公司 ROI 临界门槛，抗退货波动空间较小，建议进一步压降坑位费或增加达人保量发布条款。";
+    }
+
+    return {
+      ok: true,
+      mode: "lite",
+      targetCurrency,
+      cnyToLocal,
+      priceLocal,
+      priceCny,
+      platformFeePct,
+      returnCancelPct,
+      kolCommissionPct,
+      flatFeeAmount,
+      flatFeeCurrency,
+      flatFeeCny,
+      flatFeeLocal,
+      sampleQty,
+      estGrossOrders,
+      estNetUnits,
+      estNetGmvCny,
+      estNetGmvLocal,
+      directKolSpendCny,
+      directKolSpendLocal,
+      estBookRoas,
+      requiredBookRoas,
+      verdict,
+      verdictTitle,
+      verdictAdvice
+    };
+  }
+
+  /**
+   * Build cryptographically sanitized Lite Catalog for Key B (Frontline BD).
+   * Strips all exact prices/ranges and stores only step-quantized safety-padded guardRef.
+   */
+  function buildLiteGuardedCatalog(fullCatalog) {
+    function quantizeGuard(p) {
+      if (!(p > 0)) return null;
+      return Math.max(15, Math.ceil((Number(p) * 1.08) / 5) * 5);
+    }
+
+    const litePm = (fullCatalog.pmSeries || []).map((pm) => ({
+      id: pm.id,
+      name: pm.name,
+      cat: pm.cat,
+      spec: String(pm.spec || "").replace(/[¥￥]\s*\d+(\.\d+)?/g, "").replace(/\s*\/\s*$/, "").trim() || pm.cat,
+      guardRef: quantizeGuard(pm.price),
+      cnTier: pm.cnTier || 0,
+      cTiers: pm.cTiers || {}
+    }));
+
+    const liteSpus = (fullCatalog.spuList || []).map((s) => {
+      const entry = {
+        idx: s.idx,
+        name: s.name,
+        cat: s.cat,
+        count: s.count,
+        repSku: s.repSku,
+        guardRef: quantizeGuard(s.medP || s.repPrice)
+      };
+      if (s.cnTier) entry.cnTier = s.cnTier;
+      if (s.cTiers) entry.cTiers = s.cTiers;
+      return entry;
+    });
+
+    const liteSkus = (fullCatalog.skus || []).map(([sku, name, sIdx, price]) => [
+      sku,
+      name,
+      sIdx,
+      quantizeGuard(price)
+    ]);
+
+    return {
+      schema: "swiftfx-product-pack-v1",
+      accessRole: "lite",
+      version: fullCatalog.version || formatTodayVersion(),
+      exportedAt: fullCatalog.exportedAt || new Date().toISOString(),
+      rankedCountries: fullCatalog.rankedCountries || [],
+      stats: {
+        pmConfirmedCount: litePm.length,
+        spuCount: liteSpus.length,
+        skuCount: liteSkus.length,
+        pricedSkuCount: liteSkus.filter((s) => s[3] !== null && s[3] > 0).length
+      },
+      pmSeries: litePm,
+      spuList: liteSpus,
+      skus: liteSkus
+    };
   }
 
   // =========================================================================
@@ -460,6 +647,25 @@
     const nameIdx = findCol([/中文品名/, /^品名$/, /产品名称/, /物料名称/, /商品名称/, /规格名称/, /^名称$/]);
     const spuIdx = findCol([/spu系列/, /v3系列名称/, /系列名称/, /产品系列/, /^spu$/, /^系列$/]);
     const catIdx = findCol([/^品类$/, /^分类$/, /产品分类/, /类目/]);
+    const cnRankIdx = findCol([/国内排名/, /中国排名/, /cn排名/, /国内top/, /国内星级/]);
+
+    const countryRankCols = {};
+    const countryPatterns = {
+      VN: [/越南排名/, /vn排名/, /越南top/],
+      MY: [/马来排名/, /马来西亚排名/, /my排名/, /马来top/],
+      ID: [/印尼排名/, /印度尼西亚排名/, /id排名/, /印尼top/],
+      PH: [/菲律宾排名/, /ph排名/, /菲律宾top/],
+      SG: [/新加坡排名/, /sg排名/, /新加坡top/],
+      TH: [/泰国排名/, /th排名/, /泰国top/],
+      IN: [/印度排名/, /in排名/, /印度top/],
+      BR: [/巴西排名/, /br排名/, /巴西top/],
+      RU: [/俄罗斯排名/, /ru排名/, /俄罗斯top/],
+      GB: [/英国排名/, /gb排名/, /英国top/]
+    };
+    for (const [cc, pats] of Object.entries(countryPatterns)) {
+      const cIdx = findCol(pats);
+      if (cIdx >= 0) countryRankCols[cc] = cIdx;
+    }
 
     return {
       priceIdx,
@@ -467,6 +673,8 @@
       nameIdx,
       spuIdx,
       catIdx,
+      cnRankIdx,
+      countryRankCols,
       hasValidPriceCol: priceIdx >= 0 && (skuIdx >= 0 || nameIdx >= 0 || spuIdx >= 0)
     };
   }
@@ -496,9 +704,36 @@
       throw new Error("未识别到「结算价」及「SKU/品名/系列」表头，请确认表头包含：SPU系列名称、SKU编码、中文品名、人民币结算价(CNY)");
     }
 
-    // Seed map from existing catalog if mergeMode === "merge"
-    const skuMap = new Map(); // key: skuCode -> { sku, name, series, price, cat, sales }
+    // Seed map & existing star tiers from existing catalog if mergeMode === "merge"
+    const skuMap = new Map();
+    const seriesTierMeta = new Map(); // seriesName -> { cnTier, cTiers }
     let pmSeries = [];
+
+    function rankNumToTier(rawVal) {
+      const n = parseInt(String(rawVal || "").replace(/[^\d]/g, ""), 10);
+      if (!Number.isFinite(n) || n <= 0) return 0;
+      if (n <= 5) return 3;
+      if (n <= 10) return 2;
+      if (n <= 15) return 1;
+      return 0;
+    }
+
+    if (existingCatalog && Array.isArray(existingCatalog.spuList)) {
+      for (const s of existingCatalog.spuList) {
+        if (s.cnTier || s.cTiers) {
+          seriesTierMeta.set(s.name, {
+            cnTier: s.cnTier || 0,
+            cTiers: Object.assign({}, s.cTiers || {})
+          });
+          if (s.rawName) {
+            seriesTierMeta.set(s.rawName, {
+              cnTier: s.cnTier || 0,
+              cTiers: Object.assign({}, s.cTiers || {})
+            });
+          }
+        }
+      }
+    }
 
     if (mergeMode === "merge" && existingCatalog && Array.isArray(existingCatalog.skus)) {
       pmSeries = Array.isArray(existingCatalog.pmSeries) ? existingCatalog.pmSeries.slice() : [];
@@ -558,6 +793,22 @@
         price: validPrice !== null ? validPrice : (prev ? prev.price : null),
         cat
       });
+
+      // Optional CN & Country Ranking columns -> Star Tiers (1-5 => 3★, 6-10 => 2★, 11-15 => 1★)
+      const metaEntry = seriesTierMeta.get(seriesName) || { cnTier: 0, cTiers: {} };
+      if (cols.cnRankIdx >= 0 && r[cols.cnRankIdx]) {
+        const t = rankNumToTier(r[cols.cnRankIdx]);
+        if (t > 0) metaEntry.cnTier = Math.max(metaEntry.cnTier, t);
+      }
+      for (const [cc, cIdx] of Object.entries(cols.countryRankCols || {})) {
+        if (r[cIdx]) {
+          const t = rankNumToTier(r[cIdx]);
+          if (t > 0) metaEntry.cTiers[cc] = Math.max(metaEntry.cTiers[cc] || 0, t);
+        }
+      }
+      if (metaEntry.cnTier > 0 || Object.keys(metaEntry.cTiers).length > 0) {
+        seriesTierMeta.set(seriesName, metaEntry);
+      }
     }
 
     if (importedValidCount === 0 && skuMap.size === 0) {
@@ -567,10 +818,10 @@
     return rebuildCatalogPayload(Array.from(skuMap.values()), pmSeries, versionLabel || formatTodayVersion(), {
       importedValidCount,
       skippedZeroCount
-    });
+    }, seriesTierMeta);
   }
 
-  function rebuildCatalogPayload(items, pmSeries, versionStr, importMeta) {
+  function rebuildCatalogPayload(items, pmSeries, versionStr, importMeta, seriesTierMeta) {
     const groups = new Map();
     for (const it of items) {
       const ser = it.series || "未分类系列";
@@ -578,10 +829,20 @@
       groups.get(ser).push(it);
     }
 
-    const sortedSeries = Array.from(groups.entries()).sort((a, b) => b[1].length - a[1].length);
+    const sortedSeries = Array.from(groups.entries()).sort((a, b) => {
+      const tA = (seriesTierMeta && seriesTierMeta.get(a[0])) || { cnTier: 0, cTiers: {} };
+      const tB = (seriesTierMeta && seriesTierMeta.get(b[0])) || { cnTier: 0, cTiers: {} };
+      const maxLocA = Math.max(0, ...Object.values(tA.cTiers || {}));
+      const maxLocB = Math.max(0, ...Object.values(tB.cTiers || {}));
+      const scoreA = maxLocA * 10 + (tA.cnTier || 0) * 8;
+      const scoreB = maxLocB * 10 + (tB.cnTier || 0) * 8;
+      if (scoreB !== scoreA) return scoreB - scoreA;
+      return b[1].length - a[1].length;
+    });
 
     const spuList = [];
     const skus = [];
+    const rankedCountriesSet = new Set();
 
     sortedSeries.forEach(([serName, list], idx) => {
       const priced = list.map((x) => x.price).filter((p) => p !== null && p > 0).sort((a, b) => a - b);
@@ -590,7 +851,8 @@
       const medP = priced.length ? priced[Math.floor(priced.length / 2)] : null;
       const rep = list.find((x) => x.price > 0) || list[0];
 
-      spuList.push({
+      const tierInfo = (seriesTierMeta && seriesTierMeta.get(serName)) || null;
+      const spuEntry = {
         idx,
         name: serName,
         cat: list[0].cat || "其他配件",
@@ -600,7 +862,16 @@
         medP,
         repSku: rep.sku,
         repPrice: rep.price
-      });
+      };
+      if (tierInfo) {
+        if (tierInfo.cnTier > 0) spuEntry.cnTier = tierInfo.cnTier;
+        if (tierInfo.cTiers && Object.keys(tierInfo.cTiers).length > 0) {
+          spuEntry.cTiers = tierInfo.cTiers;
+          Object.keys(tierInfo.cTiers).forEach((cc) => rankedCountriesSet.add(cc));
+        }
+      }
+
+      spuList.push(spuEntry);
 
       for (const x of list) {
         skus.push([x.sku, x.name, idx, x.price]);
@@ -611,6 +882,7 @@
       schema: "swiftfx-product-pack-v1",
       version: versionStr,
       exportedAt: new Date().toISOString(),
+      rankedCountries: Array.from(rankedCountriesSet),
       importMeta: importMeta || null,
       stats: {
         pmConfirmedCount: (pmSeries || []).length,
@@ -715,6 +987,29 @@
     };
 
     return { encryptedStr, metaObj, hash };
+  }
+
+  async function encryptDualPermissionPacks(fullCatalog, fullPasscode, litePasscode) {
+    const taggedFull = Object.assign({}, fullCatalog, { accessRole: "full" });
+    const liteCatalog = buildLiteGuardedCatalog(fullCatalog);
+
+    const fullPack = await encryptCatalogWithPasscode(taggedFull, fullPasscode);
+    const litePack = await encryptCatalogWithPasscode(liteCatalog, litePasscode);
+
+    const dualMetaObj = {
+      schema: "swiftfx-cloud-meta-v2",
+      version: "v" + new Date().toISOString().slice(0, 10).replace(/-/g, "."),
+      updatedAt: new Date().toISOString(),
+      hash: fullPack.hash,
+      fullHash: fullPack.hash,
+      liteHash: litePack.hash
+    };
+
+    return {
+      fullEncryptedStr: fullPack.encryptedStr,
+      liteEncryptedStr: litePack.encryptedStr,
+      metaObj: dualMetaObj
+    };
   }
 
   async function decryptCatalogWithPasscode(encryptedJsonStr, passcode) {
@@ -855,6 +1150,9 @@
   const exported = {
     COUNTRY_CHANNEL_PRESETS,
     calculateKolDeal,
+    calculateKolDealLite,
+    buildLiteGuardedCatalog,
+    encryptDualPermissionPacks,
     inferProductCategory,
     parseCsvRows,
     parseXlsxBuffer,

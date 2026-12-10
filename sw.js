@@ -1,5 +1,5 @@
 // Service Worker for Offline App Shell + Live Network FX & Cloud OTA Encrypted Catalog Passthrough
-const CACHE_NAME = "swiftfx-shell-v2.2";
+const CACHE_NAME = "swiftfx-shell-v3.0";
 const SHELL_ASSETS = [
   "./",
   "./index.html",
@@ -8,8 +8,10 @@ const SHELL_ASSETS = [
   "./engine.js",
   "./preloaded-catalog.js",
   "./deal-engine.js",
+  "./valuechain-engine.js",
   "./app.js",
   "./deal-ui.js",
+  "./valuechain-ui.js",
   "./manifest.json",
   "./icons/apple-touch-icon.png",
   "./icons/icon-192.png",
