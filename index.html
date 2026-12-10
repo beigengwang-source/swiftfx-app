@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>极速汇率 · 达人谈单算账</title>
+  <meta name="description" content="专为 iPhone 17 Pro Max 与 macOS 打造的实时多币种汇率换算、SPU结算价查询与 KOL/KOC 谈单 ROI 毛利测算工具。" />
+  <meta name="theme-color" content="#090d16" media="(prefers-color-scheme: dark)" />
+  <meta name="theme-color" content="#f3f5f9" media="(prefers-color-scheme: light)" />
+
+  <!-- iOS Standalone App Meta (iPhone 17 Pro Max Dynamic Island & Safe Area Ready) -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="极速汇率" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Glass Header -->
+    <header class="app-header">
+      <div class="header-top">
+        <div class="brand-group">
+          <div class="brand-logo">¥⇄$</div>
+          <div class="brand-titles">
+            <div class="brand-name">极速汇率</div>
+            <div class="status-line">
+              <span id="statusDot" class="status-dot"></span>
+              <span id="statusText">正在同步实时汇率…</span>
+            </div>
+          </div>
+        </div>
+        <div class="header-actions">
+          <button id="refreshBtn" class="icon-btn" title="立即联网更新最新波动汇率 (⌘R)">
+            <span id="refreshIcon">↻</span>
+            <span>刷新</span>
+          </button>
+          <button id="copyAllBtn" class="icon-btn" title="一键复制全部币种换算摘要">📋 摘要</button>
+          <button id="manageBtn" class="icon-btn" title="添加、移除或排序币种">＋币种</button>
+          <button id="themeBtn" class="icon-btn" title="切换深色/浅色主题">🌓</button>
+        </div>
+      </div>
+
+      <!-- Primary Mode Switcher: Live FX Converter vs KOL/KOC Deal-Desk ROI Calculator -->
+      <div class="nav-segment">
+        <button id="tabFxBtn" class="nav-seg-btn active" type="button">💱 极速汇率计算器</button>
+        <button id="tabDealBtn" class="nav-seg-btn" type="button">🎯 达人谈单 ROI 算账</button>
+      </div>
+
+      <!-- FX Sub-toolbar -->
+      <div id="fxSubToolbar" class="header-sub">
+        <div id="presetTabs" class="preset-tabs"></div>
+        <div class="mode-toggle" title="切换实时市场波动汇率与手动锁定结算汇率">
+          <button id="modeLiveBtn" class="mode-btn active">实时汇率</button>
+          <button id="modeLockedBtn" class="mode-btn">🔒 结算价</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- iPhone Safari Add-to-Home-Screen One-Time Tip -->
+    <div id="iosInstallTip" class="ios-install-tip hidden">
+      <span>📱 点底部 Safari <strong>分享按钮 → 添加到主屏幕</strong>，即可在 17 Pro Max 上全屏独立秒开、离线可用</span>
+      <button id="closeIosTipBtn" class="ios-install-close" aria-label="关闭提示">✕</button>
+    </div>
+
+    <!-- ================================================================
+         VIEW 1: Multi-Currency Live Converter + Built-In Arithmetic Keypad
+         ================================================================ -->
+    <main id="fxWorkspace" class="workspace">
+      <section class="currency-list-wrap">
+        <div id="currencyList" class="currency-list"></div>
+        <div class="list-footer-actions">
+          <button id="openManageFooterBtn" class="pill-action-btn">＋ 添加 / 排序全球 42 种货币</button>
+          <button id="openLockFooterBtn" class="pill-action-btn">🔒 设定固定结算汇率</button>
+        </div>
+      </section>
+
+      <aside id="keypadPanel" class="keypad-panel">
+        <div class="keypad-bar">
+          <div id="activeIndicator" class="active-indicator">正在输入 CNY</div>
+          <div class="quick-chips">
+            <button class="chip-btn" data-quick-amt="100">100</button>
+            <button class="chip-btn" data-quick-amt="1000">1千</button>
+            <button class="chip-btn" data-quick-amt="10000">1万</button>
+            <button class="chip-btn" data-quick-amt="100000">10万</button>
+            <button id="toggleKeypadBtn" class="chip-btn hide-on-wide">收起</button>
+          </div>
+        </div>
+
+        <div id="keypadGrid" class="keypad-grid">
+          <button class="key-btn fn fn-clear" data-key="C">C</button>
+          <button class="key-btn fn" data-key="%">%</button>
+          <button class="key-btn fn" data-key="BACK">⌫</button>
+          <button class="key-btn op" data-key="/">÷</button>
+
+          <button class="key-btn" data-key="7">7</button>
+          <button class="key-btn" data-key="8">8</button>
+          <button class="key-btn" data-key="9">9</button>
+          <button class="key-btn op" data-key="*">×</button>
+
+          <button class="key-btn" data-key="4">4</button>
+          <button class="key-btn" data-key="5">5</button>
+          <button class="key-btn" data-key="6">6</button>
+          <button class="key-btn op" data-key="-">−</button>
+
+          <button class="key-btn" data-key="1">1</button>
+          <button class="key-btn" data-key="2">2</button>
+          <button class="key-btn" data-key="3">3</button>
+          <button class="key-btn op" data-key="+">+</button>
+
+          <button class="key-btn" data-key="00">00</button>
+          <button class="key-btn" data-key="0">0</button>
+          <button class="key-btn" data-key=".">.</button>
+          <button class="key-btn eq" data-key="=">=</button>
+        </div>
+      </aside>
+    </main>
+
+    <!-- ================================================================
+         VIEW 2: KOL / KOC Negotiation ROI, Break-Even & SPU Cost Calculator
+         ================================================================ -->
+    <main id="dealWorkspace" class="deal-workspace view-hidden">
+      <div class="deal-grid-layout">
+        <!-- Left Column: Product SPU + Price Policy + KOL Quote Terms -->
+        <div style="display:flex;flex-direction:column;gap:12px">
+          <!-- Card 1: Product SPU / Settlement Cost & Cloud Hot-Update Bar -->
+          <section class="deal-card">
+            <div class="deal-card-header">
+              <div>
+                <div class="deal-card-title">📦 产品 SPU / 结算价带入</div>
+                <div id="catalogStatusText" style="font-size:11px;color:var(--text-muted);margin-top:2px">正在加载产品库…</div>
+              </div>
+              <button id="openUpdateCenterBtn" class="sync-badge-btn" type="button">🔄 价格库同步</button>
+            </div>
+
+            <!-- Shown only on unauthorized device before first Feishu link / Team Key bind -->
+            <div id="unlockBanner" class="unlock-banner view-hidden">
+              <div style="font-size:12px;font-weight:700;color:var(--accent)">🔐 首次激活内部 SPU 结算价自动同步</div>
+              <div style="font-size:11.5px;color:var(--text-secondary);margin-top:2px">输入团队授权口令（或粘贴飞书专属激活链接），后续每次打开自动获取最新价格与新品</div>
+              <div class="unlock-row">
+                <input id="teamKeyQuickInput" class="deal-input" style="height:35px;font-size:13px" type="text" placeholder="输入团队口令或粘贴飞书链接" />
+                <button id="teamKeyUnlockBtn" class="small-btn primary" style="white-space:nowrap;padding:0 14px" type="button">一键同步</button>
+              </div>
+            </div>
+
+            <!-- Selected SPU / SKU Trigger -->
+            <div id="selectedSpuBox" class="selected-spu-box">
+              <div class="spu-top-line">
+                <div id="spuTitleText" class="spu-title-text">选择或输入产品系列</div>
+                <span class="spu-pick-btn">🔍 选 SPU / 搜 SKU</span>
+              </div>
+              <div class="spu-sub-line">
+                <span id="spuSubText">点此从 SPU 结算价库中检索带入</span>
+              </div>
+            </div>
+
+            <div class="deal-row-2">
+              <div class="field-box">
+                <label class="field-label" for="costCnyInput">
+                  <span>人民币结算价 (¥ CNY)</span>
+                  <span style="color:var(--accent)">支持算式</span>
+                </label>
+                <input id="costCnyInput" class="deal-input" type="text" inputmode="decimal" value="85" placeholder="如 85 或 85+15" />
+                <div id="costLocalHint" class="field-helper highlight"></div>
+              </div>
+
+              <div class="field-box">
+                <label class="field-label" for="dealCurrencySelect">谈判国家 / 结算当地币</label>
+                <select id="dealCurrencySelect" class="deal-select"></select>
+                <div class="field-helper">随实时波动汇率自动换算</div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Card 2: Country Channel Policy & KOL / KOC Negotiation Terms -->
+          <section class="deal-card">
+            <div class="deal-card-header">
+              <div class="deal-card-title">🤝 价格政策与 KOL / KOC 谈判条件</div>
+            </div>
+
+            <div id="channelPresetBar" class="channel-preset-scroll"></div>
+
+            <!-- Bidirectional Fan Selling Price (Local Currency <-> CNY) -->
+            <div class="deal-row-2">
+              <div class="field-box">
+                <label class="field-label" for="priceLocalInput">
+                  <span>粉丝到手价 (当地币)</span>
+                  <span style="color:var(--accent)">可输×0.85</span>
+                </label>
+                <input id="priceLocalInput" class="deal-input" type="text" inputmode="decimal" placeholder="如 890000 或 990000*0.85" />
+                <div id="priceLocalMag" class="field-helper highlight"></div>
+              </div>
+
+              <div class="field-box">
+                <label class="field-label" for="priceCnyInput">
+                  <span>或填折人民币售价 (¥)</span>
+                </label>
+                <input id="priceCnyInput" class="deal-input" type="text" inputmode="decimal" placeholder="双向自动互转" />
+                <div id="multipleHint" class="field-helper"></div>
+              </div>
+            </div>
+
+            <!-- KOL Fixed Flat Fee (Supports Local / USD / CNY) -->
+            <div style="margin-top:9px" class="field-box">
+              <label class="field-label" for="flatFeeInput">
+                <span>达人固定坑位费 / 一口价（纯佣填 0，支持本币 / 美元 / 人民币）</span>
+              </label>
+              <div class="inline-fee-group">
+                <input id="flatFeeInput" class="deal-input" type="text" inputmode="decimal" placeholder="如 300" />
+                <select id="flatFeeCurrSelect" class="deal-select"></select>
+              </div>
+              <div id="flatFeeConvertHint" class="field-helper highlight"></div>
+            </div>
+
+            <div class="deal-row-3">
+              <div class="field-box">
+                <label class="field-label" for="kolCommInput">达人佣金 %</label>
+                <input id="kolCommInput" class="deal-input" type="text" inputmode="decimal" value="10" />
+              </div>
+              <div class="field-box">
+                <label class="field-label" for="sampleQtyInput">免费寄样(件)</label>
+                <input id="sampleQtyInput" class="deal-input" type="text" inputmode="numeric" value="1" />
+              </div>
+              <div class="field-box">
+                <label class="field-label" for="estOrdersInput">预估下单(件)</label>
+                <input id="estOrdersInput" class="deal-input" type="text" inputmode="numeric" value="80" />
+              </div>
+            </div>
+
+            <div class="deal-row-2">
+              <div class="field-box">
+                <label class="field-label" for="platFeeInput">平台综合扣点+税履费 %</label>
+                <input id="platFeeInput" class="deal-input" type="text" inputmode="decimal" value="22" />
+              </div>
+              <div class="field-box">
+                <label class="field-label" for="returnRateInput">预估取消/退货率 %</label>
+                <input id="returnRateInput" class="deal-input" type="text" inputmode="decimal" value="15" />
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <!-- Right Column: Instant Traffic-Light Profit, Break-Even & ROAS Decision Card -->
+        <section class="deal-card">
+          <div class="deal-card-header">
+            <div class="deal-card-title">📊 谈单盈亏与保本 ROI 实时诊断</div>
+          </div>
+
+          <div id="verdictBanner" class="verdict-banner healthy">
+            <div id="verdictTitle" class="verdict-title">正在计算…</div>
+            <div id="verdictAdvice" class="verdict-advice"></div>
+          </div>
+
+          <div id="kpiGrid" class="kpi-grid"></div>
+
+          <div id="dealBreakdown" class="deal-breakdown"></div>
+
+          <div class="deal-action-bar">
+            <button id="copyDealCardBtn" class="deal-primary-btn" type="button">📋 一键复制谈单测算卡（发飞书审批/留底）</button>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <!-- Modal 1: Add / Reorder Currencies -->
+  <div id="manageModal" class="modal-backdrop hidden">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <div class="modal-title">管理与添加币种（42 国货币）</div>
+        <button id="closeManageModal" class="modal-close">✕</button>
+      </div>
+      <div class="modal-search-bar">
+        <input id="currencySearchInput" class="search-input" type="search" placeholder="搜索币种代码或名称，如 VND / 越南盾 / 英镑 / KRW…" />
+      </div>
+      <div id="catalogContainer" class="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- Modal 2: Lock Custom Settlement Exchange Rate -->
+  <div id="lockModal" class="modal-backdrop hidden">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <div id="lockModalTitle" class="modal-title">🔒 锁定固定结算汇率</div>
+        <button id="closeLockModal" class="modal-close">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label class="form-label" for="lockTargetSelect">要锁定的目标币种</label>
+          <select id="lockTargetSelect" class="form-select"></select>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="lockAnchorSelect">基准换算币种</label>
+          <select id="lockAnchorSelect" class="form-select"></select>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="lockRateInput">固定结算汇率（即 1 单位基准币等于多少目标币）</label>
+          <input id="lockRateInput" class="form-input" type="number" step="any" inputmode="decimal" placeholder="输入固定结算汇率" />
+          <div id="lockLiveHint" class="form-hint"></div>
+        </div>
+        <div class="modal-footer-btns">
+          <button id="clearLockBtn" class="btn-reset" type="button">解除锁定</button>
+          <button id="saveLockBtn" class="btn-save" type="button">保存并启用结算价</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 3: SPU Series & 14,455 SKU Fast Selector -->
+  <div id="spuModal" class="modal-backdrop hidden">
+    <div class="modal-sheet" style="max-width:580px">
+      <div class="modal-header">
+        <div class="modal-title">选择产品 SPU 系列或搜索 SKU 结算价</div>
+        <button id="closeSpuModal" class="modal-close">✕</button>
+      </div>
+      <div class="modal-search-bar">
+        <input id="spuSearchInput" class="search-input" type="search" placeholder="搜机型/系列/编码，如 17 Pro Max / 18 / S26 / SKU编码…" />
+      </div>
+      <div id="spuCatBar" class="cat-filter-bar"></div>
+      <div id="spuListContainer" class="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- Modal 4: Zero-Code Price Policy & New Product Cloud Hot-Update Center -->
+  <div id="updateModal" class="modal-backdrop hidden">
+    <div class="modal-sheet" style="max-width:560px">
+      <div class="modal-header">
+        <div class="modal-title">☁️ 价格政策与新品热更新中心</div>
+        <button id="closeUpdateModal" class="modal-close">✕</button>
+      </div>
+      <div class="update-tabs">
+        <button class="update-tab-btn active" data-utab="cloud" type="button">☁️ 云端自动同步</button>
+        <button class="update-tab-btn" data-utab="import" type="button">📂 导入Excel/CSV表</button>
+        <button class="update-tab-btn" data-utab="manual" type="button">＋ 手填新增新品</button>
+      </div>
+      <div id="updateBody" class="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- Toast Feedback -->
+  <div id="toast" class="toast"></div>
+
+  <script src="./currencies.js"></script>
+  <script src="./engine.js"></script>
+  <script src="./preloaded-catalog.js"></script>
+  <script src="./deal-engine.js"></script>
+  <script src="./app.js"></script>
+  <script src="./deal-ui.js"></script>
+</body>
+</html>
