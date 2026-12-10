@@ -1,15 +1,9 @@
-// Pure Deterministic FX Math, Expression Evaluator & Formatter Engine
+// Pure Deterministic FX Math, Standard + Scientific Expression Evaluator & Formatter Engine
 // Shared across iOS PWA, macOS Native App, and Automated QA Verification
 
 (function (root) {
-  /**
-   * Tokenize and evaluate calculator expressions safely without eval().
-   * Supports: +, -, *, /, ×, ÷, −, %, parentheses, decimals, and iOS-style percentage operations:
-   *   - "200 - 15%" => 200 - (200 * 0.15) = 170
-   *   - "200 + 10%" => 200 + (200 * 0.10) = 220
-   *   - "299000 * 85%" => 299000 * 0.85 = 254150
-   *   - Trailing incomplete operator ("299000 *") safely evaluates the valid prefix ("299000").
-   */
+  const FUNC_NAMES = new Set(["sqrt", "sin", "cos", "tan", "ln", "log", "exp", "abs"]);
+
   function normalizeExpression(raw) {
     if (raw == null) return "0";
     let s = String(raw)
@@ -17,19 +11,21 @@
       .replace(/\s+/g, "")
       .replace(/×/g, "*")
       .replace(/[÷／]/g, "/")
-      .replace(/[−–—]/g, "-");
+      .replace(/[−–—]/g, "-")
+      .replace(/√\(/g, "sqrt(")
+      .replace(/√(\d+(\.\d+)?)/g, "sqrt($1)")
+      .replace(/π/g, "pi");
     return s || "0";
   }
 
   function hasOperator(raw) {
     const s = normalizeExpression(raw);
-    // Ignore leading unary minus
     const body = s.startsWith("-") ? s.slice(1) : s;
-    return /[+\-*/%]/.test(body);
+    return /[+\-*/%^()]|sqrt|sin|cos|tan|ln|log|exp|pi/.test(body);
   }
 
-  function tokenize(expr) {
-    const tokens = [];
+  function tokenize(expr, ansValue) {
+    const rawTokens = [];
     let i = 0;
     const n = expr.length;
 
@@ -48,58 +44,141 @@
         }
         const val = numStr === "." ? 0 : parseFloat(numStr);
         if (!Number.isFinite(val)) return null;
-        tokens.push({ type: "num", value: val });
-      } else if (ch === "+" || ch === "-" || ch === "*" || ch === "/") {
-        // Detect unary minus at start or after '(' or binary operator
-        const prev = tokens[tokens.length - 1];
-        if (ch === "-" && (!prev || prev.type === "op" || prev.type === "lparen")) {
-          tokens.push({ type: "unary_minus" });
-        } else if (ch === "+" && (!prev || prev.type === "op" || prev.type === "lparen")) {
-          // Unary plus is a no-op
-        } else {
-          tokens.push({ type: "op", value: ch });
+        rawTokens.push({ type: "num", value: val });
+      } else if (/[a-zA-Z]/.test(ch)) {
+        let ident = "";
+        while (i < n && /[a-zA-Z0-9]/.test(expr[i])) {
+          ident += expr[i];
+          i++;
         }
+        const low = ident.toLowerCase();
+        if (FUNC_NAMES.has(low)) {
+          rawTokens.push({ type: "func", value: low });
+        } else if (low === "pi") {
+          rawTokens.push({ type: "num", value: Math.PI });
+        } else if (low === "e") {
+          rawTokens.push({ type: "num", value: Math.E });
+        } else if (low === "ans") {
+          rawTokens.push({ type: "num", value: Number.isFinite(ansValue) ? ansValue : 0 });
+        } else {
+          return null;
+        }
+      } else if (ch === "+" || ch === "-" || ch === "*" || ch === "/" || ch === "^") {
+        rawTokens.push({ type: "raw_op", value: ch });
         i++;
       } else if (ch === "%") {
-        tokens.push({ type: "percent" });
+        rawTokens.push({ type: "percent" });
         i++;
       } else if (ch === "(") {
-        tokens.push({ type: "lparen" });
+        rawTokens.push({ type: "lparen" });
         i++;
       } else if (ch === ")") {
-        tokens.push({ type: "rparen" });
+        rawTokens.push({ type: "rparen" });
         i++;
       } else {
-        // Invalid character
         return null;
       }
     }
+
+    // Second pass: insert implicit multiplication (e.g., 2(3+4), (2)(3), 2pi, 2sqrt(9), 50%(2))
+    // and distinguish unary minus from binary minus
+    const tokens = [];
+    for (let k = 0; k < rawTokens.length; k++) {
+      const curr = rawTokens[k];
+      const prev = tokens[tokens.length - 1];
+
+      const prevIsValueEnd =
+        prev && (prev.type === "num" || prev.type === "rparen" || prev.type === "percent");
+      const currIsValueStart =
+        curr.type === "num" || curr.type === "func" || curr.type === "lparen";
+
+      if (prevIsValueEnd && currIsValueStart) {
+        tokens.push({ type: "op", value: "*" });
+      }
+
+      if (curr.type === "raw_op") {
+        const p = tokens[tokens.length - 1];
+        const isUnaryPos =
+          !p || p.type === "op" || p.type === "unary_minus" || p.type === "lparen" || p.type === "func";
+        if (curr.value === "-" && isUnaryPos) {
+          tokens.push({ type: "unary_minus" });
+        } else if (curr.value === "+" && isUnaryPos) {
+          // Unary plus no-op
+        } else {
+          tokens.push({ type: "op", value: curr.value });
+        }
+      } else {
+        tokens.push(curr);
+      }
+    }
+
     return tokens;
   }
 
-  function evaluateTokens(tokens) {
+  function applyMathFunc(fnName, x, angleMode) {
+    const toRad = angleMode === "rad" ? 1 : Math.PI / 180;
+    if (fnName === "sqrt") return x < 0 ? null : Math.sqrt(x);
+    if (fnName === "sin") {
+      // Snap clean multiples in degree mode (e.g. sin(180) = 0, sin(30) = 0.5)
+      if (angleMode !== "rad" && x % 180 === 0) return 0;
+      return Math.sin(x * toRad);
+    }
+    if (fnName === "cos") {
+      if (angleMode !== "rad" && Math.abs(x % 180) === 90) return 0;
+      return Math.cos(x * toRad);
+    }
+    if (fnName === "tan") {
+      if (angleMode !== "rad" && Math.abs(x % 180) === 90) return null;
+      return Math.tan(x * toRad);
+    }
+    if (fnName === "ln") return x <= 0 ? null : Math.log(x);
+    if (fnName === "log") return x <= 0 ? null : Math.log10(x);
+    if (fnName === "exp") return Math.exp(x);
+    if (fnName === "abs") return Math.abs(x);
+    return null;
+  }
+
+  function evaluateTokens(tokens, angleMode) {
     if (!tokens || tokens.length === 0) return 0;
 
-    // Trim trailing dangling operators / open parens / unary minus for live typing preview
+    // Trim trailing dangling operators / empty functions / open parens for live typing preview
     const clean = tokens.slice();
     while (
       clean.length > 0 &&
       (clean[clean.length - 1].type === "op" ||
         clean[clean.length - 1].type === "unary_minus" ||
-        clean[clean.length - 1].type === "lparen")
+        clean[clean.length - 1].type === "lparen" ||
+        clean[clean.length - 1].type === "func")
     ) {
       clean.pop();
     }
     if (clean.length === 0) return 0;
 
+    // Auto-close any unclosed '(' so live preview works while typing inside functions/parentheses
+    let openCount = 0;
+    for (const t of clean) {
+      if (t.type === "lparen") openCount++;
+      else if (t.type === "rparen" && openCount > 0) openCount--;
+    }
+    while (openCount > 0) {
+      clean.push({ type: "rparen" });
+      openCount--;
+    }
+
     const values = [];
     const ops = [];
 
     function precedence(op) {
+      if (op.type === "func") return 5;
+      if (op.type === "op" && op.value === "^") return 4;
       if (op.type === "unary_minus") return 3;
       if (op.type === "op" && (op.value === "*" || op.value === "/")) return 2;
       if (op.type === "op" && (op.value === "+" || op.value === "-")) return 1;
       return 0;
+    }
+
+    function isRightAssociative(op) {
+      return (op.type === "op" && op.value === "^") || op.type === "unary_minus" || op.type === "func";
     }
 
     function applyTopOp() {
@@ -107,8 +186,15 @@
       if (!op) return false;
       if (op.type === "unary_minus") {
         if (values.length < 1) return false;
-        const a = values.pop();
-        values.push(-a);
+        values.push(-values.pop());
+        return true;
+      }
+      if (op.type === "func") {
+        if (values.length < 1) return false;
+        const x = values.pop();
+        const r = applyMathFunc(op.value, x, angleMode);
+        if (r === null || !Number.isFinite(r)) return false;
+        values.push(r);
         return true;
       }
       if (op.type === "op") {
@@ -122,6 +208,8 @@
         else if (op.value === "/") {
           if (b === 0) return false;
           res = a / b;
+        } else if (op.value === "^") {
+          res = Math.pow(a, b);
         }
         if (!Number.isFinite(res)) return false;
         values.push(res);
@@ -134,14 +222,11 @@
       const t = clean[idx];
       if (t.type === "num") {
         values.push(t.value);
-      } else if (t.type === "unary_minus") {
+      } else if (t.type === "func" || t.type === "unary_minus") {
         ops.push(t);
       } else if (t.type === "percent") {
-        // Apply percentage to top value:
-        // If pending operator is + or - and there is a base value beneath, compute base * (pct / 100)
         if (values.length < 1) return null;
         const pctVal = values.pop();
-        // Resolve unary minus on the percent value first if present
         let signedPct = pctVal;
         if (ops.length > 0 && ops[ops.length - 1].type === "unary_minus") {
           ops.pop();
@@ -168,11 +253,16 @@
         if (ops.length > 0 && ops[ops.length - 1].type === "lparen") {
           ops.pop();
         }
+        if (ops.length > 0 && ops[ops.length - 1].type === "func") {
+          if (!applyTopOp()) return null;
+        }
       } else if (t.type === "op") {
         while (
           ops.length > 0 &&
           ops[ops.length - 1].type !== "lparen" &&
-          precedence(ops[ops.length - 1]) >= precedence(t)
+          (isRightAssociative(t)
+            ? precedence(ops[ops.length - 1]) > precedence(t)
+            : precedence(ops[ops.length - 1]) >= precedence(t))
         ) {
           if (!applyTopOp()) return null;
         }
@@ -189,32 +279,26 @@
     }
 
     if (values.length !== 1 || !Number.isFinite(values[0])) return null;
-    // Eliminate IEEE 754 binary noise like 0.30000000000000004
     return Number(values[0].toPrecision(14));
   }
 
-  function evaluateExpression(raw) {
+  function evaluateExpression(raw, options) {
+    const angleMode = (options && options.angleMode) || "deg";
+    const ansValue = options && Number.isFinite(options.ansValue) ? options.ansValue : 0;
     const norm = normalizeExpression(raw);
-    const tokens = tokenize(norm);
+    const tokens = tokenize(norm, ansValue);
     if (!tokens) return { ok: false, value: 0, normalized: norm };
-    const value = evaluateTokens(tokens);
+    const value = evaluateTokens(tokens, angleMode);
     if (value === null) return { ok: false, value: 0, normalized: norm };
     return { ok: true, value, normalized: norm };
   }
 
-  /**
-   * Build effective USD-base rate map combining live rates and user-locked settlement overrides.
-   * lockedRates schema:
-   *   { [targetCode]: { enabled: true, anchor: "USD" | "CNY" | ..., rate: Number } }
-   * Meaning: 1 <anchor> = <rate> <targetCode>
-   */
   function buildEffectiveUsdRates(liveUsdRates, lockedRates, mode) {
     const effective = Object.assign({}, liveUsdRates, { USD: 1 });
     if (mode !== "locked" || !lockedRates) {
       return effective;
     }
 
-    // Pass 1: locks anchored directly to USD
     for (const [code, cfg] of Object.entries(lockedRates)) {
       if (!cfg || !cfg.enabled || !(cfg.rate > 0)) continue;
       if ((cfg.anchor || "USD") === "USD" && code !== "USD") {
@@ -222,13 +306,11 @@
       }
     }
 
-    // Pass 2: locks anchored to another currency (e.g. 1 CNY = 3600 VND)
     for (const [code, cfg] of Object.entries(lockedRates)) {
       if (!cfg || !cfg.enabled || !(cfg.rate > 0)) continue;
       const anchor = cfg.anchor || "USD";
       if (anchor !== "USD" && effective[anchor] > 0) {
         if (code === "USD") {
-          // 1 anchor = rate USD => 1 USD = (1/rate) anchor
           effective[anchor] = 1 / Number(cfg.rate);
         } else {
           effective[code] = effective[anchor] * Number(cfg.rate);
@@ -239,9 +321,6 @@
     return effective;
   }
 
-  /**
-   * Convert an amount from baseCode to targetCode given effective USD rates.
-   */
   function convertCurrency(amount, fromCode, toCode, effectiveUsdRates) {
     if (!Number.isFinite(amount)) return 0;
     if (fromCode === toCode) return amount;
@@ -253,16 +332,10 @@
     return inUsd * toRate;
   }
 
-  /**
-   * Compute 1 unit cross-rate: 1 fromCode = ? toCode
-   */
   function getUnitRate(fromCode, toCode, effectiveUsdRates) {
     return convertCurrency(1, fromCode, toCode, effectiveUsdRates);
   }
 
-  /**
-   * Format currency display value with smart precision and thousands separators.
-   */
   function formatCurrencyAmount(value, currencyMeta) {
     if (!Number.isFinite(value)) return "0";
     if (Math.abs(value) < 1e-10) return "0";
@@ -317,9 +390,6 @@
     }).format(value);
   }
 
-  /**
-   * Format unit exchange rate subtitle cleanly (e.g. 1 CNY = 3,879.38 VND or 1 VND = 0.000258 CNY)
-   */
   function formatRateNumber(rate) {
     if (!Number.isFinite(rate) || rate === 0) return "0";
     const abs = Math.abs(rate);
@@ -335,13 +405,6 @@
     return rate.toPrecision(4);
   }
 
-  /**
-   * Anti-zero-counting Chinese magnitude helper for >= 10,000 amounts (especially VND / IDR / KRW / GMV)
-   * Examples:
-   *   350000 ("盾") => "35 万盾"
-   *   2593580 ("盾") => "259.36 万盾"
-   *   125000000 ("印尼盾") => "1.25 亿印尼盾"
-   */
   function formatChineseMagnitude(value, unitHint) {
     if (!Number.isFinite(value)) return "";
     const abs = Math.abs(value);
@@ -366,19 +429,21 @@
     return numStr.replace(/\.00$/, "").replace(/(\.\d)0$/, "$1");
   }
 
-  /**
-   * Format expression string nicely with thousands separators on numbers for visual display
-   */
   function prettifyExpression(raw) {
     if (!raw) return "0";
-    const s = String(raw);
-    return s
+    return String(raw)
+      .replace(/sqrt\(/gi, "√(")
+      .replace(/\bpi\b/gi, "π")
       .replace(/\*/g, " × ")
       .replace(/\//g, " ÷ ")
+      .replace(/-/g, " − ")
+      .replace(/\+/g, " + ")
       .replace(/(^|[^\d.])(\d+)(\.\d*)?/g, function (match, prefix, intPart, decPart) {
         const formattedInt = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
         return prefix + formattedInt + (decPart || "");
       })
+      .replace(/\(\s+−\s+/g, "(−")
+      .replace(/^\s*−\s+/, "−")
       .replace(/\s+/g, " ")
       .trim();
   }

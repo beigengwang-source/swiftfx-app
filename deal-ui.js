@@ -205,17 +205,27 @@
     } catch (_) {}
   }
 
-  // Load local catalog (IndexedDB first, then Mac preloaded bundle)
+  // Load local catalog (compare timestamps between Mac preload & IndexedDB so newer build always wins)
   async function initCatalogStore() {
-    const stored = await loadCatalogFromDevice();
-    if (stored && stored.schema === "swiftfx-product-pack-v1") {
-      dealState.catalog = stored;
-    } else if (
+    const preloaded =
       window.__SWIFTFX_PRELOADED_CATALOG__ &&
       window.__SWIFTFX_PRELOADED_CATALOG__.schema === "swiftfx-product-pack-v1"
-    ) {
-      dealState.catalog = window.__SWIFTFX_PRELOADED_CATALOG__;
-      await saveCatalogToDevice(dealState.catalog).catch(() => {});
+        ? window.__SWIFTFX_PRELOADED_CATALOG__
+        : null;
+
+    if (preloaded) {
+      dealState.catalog = preloaded;
+    }
+
+    const stored = await loadCatalogFromDevice();
+    if (stored && stored.schema === "swiftfx-product-pack-v1") {
+      if (!preloaded || String(stored.exportedAt || "") > String(preloaded.exportedAt || "")) {
+        dealState.catalog = stored;
+      } else {
+        saveCatalogToDevice(preloaded).catch(() => {});
+      }
+    } else if (preloaded) {
+      saveCatalogToDevice(preloaded).catch(() => {});
     }
     if (dealState.selectedCode === "DEMO-01" && dealState.catalog && Array.isArray(dealState.catalog.pmSeries) && dealState.catalog.pmSeries.length > 0) {
       const firstPm = dealState.catalog.pmSeries[2] || dealState.catalog.pmSeries[0];
@@ -288,7 +298,7 @@
       if (dealState.selectedCode === "DEMO-01" && Array.isArray(decrypted.pmSeries) && decrypted.pmSeries.length > 0) {
         const firstPm = decrypted.pmSeries[2] || decrypted.pmSeries[0];
         dealState.selectedTitle = firstPm.name;
-        dealState.selectedSub = `PM确认基准价 · ${firstPm.spec || firstPm.cat}`;
+        dealState.selectedSub = `系列基准价 · ${firstPm.spec || firstPm.cat}`;
         dealState.selectedCode = firstPm.id;
         dealState.costCny = String(firstPm.price);
       }
@@ -664,7 +674,14 @@
     dEls.spuSearchInput.value = "";
     renderSpuPicker();
     dEls.spuModal.classList.remove("hidden");
-    setTimeout(() => dEls.spuSearchInput.focus(), 80);
+    dEls.spuListContainer.scrollTop = 0;
+
+    // Only auto-focus search input on wide desktop with fine pointer;
+    // on iPhone touch screens, avoid popping up the virtual keyboard and covering the SPU list!
+    const isCoarse = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
+    if (!isCoarse && window.innerWidth >= 840) {
+      setTimeout(() => dEls.spuSearchInput.focus(), 60);
+    }
   }
 
   function renderSpuPicker() {
@@ -672,7 +689,7 @@
     if (!cat) return;
 
     const tabs = [
-      { id: "pm", label: `⭐ 新机确认款(${(cat.pmSeries || []).length})` },
+      { id: "pm", label: `⭐ 主力系列(${(cat.pmSeries || []).length})` },
       { id: "all", label: `🔥 全部SPU(${(cat.spuList || []).length})` },
       { id: "手机壳", label: "手机壳" },
       { id: "保护膜", label: "保护膜" },
@@ -710,8 +727,8 @@
             <div class="spu-item-card" data-pick-pm="${pm.id}">
               <div class="spu-item-head">
                 <div>
-                  <div style="font-weight:700;font-size:13.5px">⭐ ${escapeHtml(pm.name)}</div>
-                  <div style="font-size:11.5px;color:var(--text-muted)">PM确认基准价 · ${escapeHtml(pm.spec || "")}</div>
+                  <div style="font-weight:700;font-size:0.86rem">⭐ ${escapeHtml(pm.name)}</div>
+                  <div style="font-size:0.72rem;color:var(--text-muted)">系列基准价 · ${escapeHtml(pm.spec || pm.cat || "")}</div>
                 </div>
                 <div style="text-align:right">
                   <div class="spu-price-tag">¥${pm.price.toFixed(2)}</div>
@@ -727,7 +744,7 @@
       // 2. Matching individual SKUs (capped at top 60 for ultra-fast DOM)
       const spuArr = cat.spuList || [];
       for (let i = 0; i < (cat.skus || []).length && shown < 65; i++) {
-        const [sku, name, sIdx, price, sales] = cat.skus[i];
+        const [sku, name, sIdx, price] = cat.skus[i];
         const serName = spuArr[sIdx] ? spuArr[sIdx].name : "";
         const hay = `${sku} ${name} ${serName}`.toLowerCase();
         if (!matchFn(hay)) continue;
@@ -735,15 +752,15 @@
         const priceHtml =
           price > 0
             ? `<div class="spu-price-tag">¥${Number(price).toFixed(2)}</div>
-               <div style="font-size:11px;color:var(--text-muted)">${tMeta.symbol}${formatCurrencyAmount(price * cnyToLoc, tMeta)}</div>`
-            : `<div style="color:var(--amber);font-weight:700;font-size:12px">待补结算价</div>`;
+               <div style="font-size:0.69rem;color:var(--text-muted)">${tMeta.symbol}${formatCurrencyAmount(price * cnyToLoc, tMeta)}</div>`
+            : `<div style="color:var(--amber);font-weight:700;font-size:0.75rem">待补结算价</div>`;
 
         html += `
           <div class="spu-item-card" data-pick-sku="${escapeHtml(sku)}" data-pick-name="${escapeHtml(name)}" data-pick-ser="${escapeHtml(serName)}" data-pick-price="${price > 0 ? price : ""}">
             <div class="spu-item-head">
-              <div style="min-width:0">
-                <div style="font-weight:700;font-size:13px;word-break:break-word">${escapeHtml(name)}</div>
-                <div style="font-size:11px;color:var(--text-muted);margin-top:2px">SKU: ${escapeHtml(sku)}${sales > 0 ? ` · 月销${sales}件` : ""}</div>
+              <div style="min-width:0;flex:1">
+                <div style="font-weight:700;font-size:0.82rem;word-break:break-word;line-height:1.36">${escapeHtml(name)}</div>
+                <div style="font-size:0.7rem;color:var(--text-muted);margin-top:2px">SKU: ${escapeHtml(sku)}</div>
               </div>
               <div style="text-align:right;flex-shrink:0">${priceHtml}</div>
             </div>
@@ -757,7 +774,7 @@
       return;
     }
 
-    // Browse Mode: PM Confirmed Flagship Series
+    // Browse Mode: Flagship Series
     if (dealState.pickerCat === "pm" && (cat.pmSeries || []).length > 0) {
       dEls.spuListContainer.innerHTML = cat.pmSeries
         .map((pm) => {
@@ -765,13 +782,13 @@
           return `
             <div class="spu-item-card" data-pick-pm="${pm.id}">
               <div class="spu-item-head">
-                <div>
-                  <div style="font-weight:700;font-size:14px">⭐ ${escapeHtml(pm.name)}</div>
-                  <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px">${escapeHtml(pm.spec || "")} · 负责人: ${escapeHtml(pm.pm || "--")}</div>
+                <div style="min-width:0;flex:1">
+                  <div style="font-weight:700;font-size:0.86rem;line-height:1.35">⭐ ${escapeHtml(pm.name)}</div>
+                  <div style="font-size:0.72rem;color:var(--text-muted);margin-top:2px">${escapeHtml(pm.spec || pm.cat || "")}</div>
                 </div>
-                <div style="text-align:right">
+                <div style="text-align:right;flex-shrink:0">
                   <div class="spu-price-tag">¥${pm.price.toFixed(2)}</div>
-                  <div style="font-size:11px;color:var(--text-muted)">≈ ${tMeta.symbol}${formatCurrencyAmount(loc, tMeta)}</div>
+                  <div style="font-size:0.68rem;color:var(--text-muted)">≈ ${tMeta.symbol}${formatCurrencyAmount(loc, tMeta)}</div>
                 </div>
               </div>
             </div>
@@ -800,18 +817,18 @@
 
         let subSkusHtml = "";
         if (isExp) {
-          const childSkus = (cat.skus || []).filter((r) => r[2] === spu.idx).slice(0, 40);
+          const childSkus = (cat.skus || []).filter((r) => r[2] === spu.idx).slice(0, 50);
           subSkusHtml = `
             <div class="sku-sublist">
-              <button class="sku-row-btn" style="border-color:var(--accent);background:var(--accent-soft)" data-pick-sku="${escapeHtml(spu.repSku)}" data-pick-name="${escapeHtml(spu.name)} (系列主力代表价)" data-pick-ser="${escapeHtml(spu.cat)}" data-pick-price="${spu.medP || spu.repPrice || ""}">
-                <span><strong>⚡ 直接用该系列中位代表价测算</strong></span>
-                <strong style="color:var(--accent)">¥${(spu.medP || spu.repPrice || 0).toFixed(2)}</strong>
+              <button class="sku-row-btn" style="border-color:var(--accent);background:var(--accent-soft)" data-pick-sku="${escapeHtml(spu.repSku)}" data-pick-name="${escapeHtml(spu.name)} (系列主力代表价)" data-pick-ser="${escapeHtml(spu.cat)}" data-pick-price="${spu.medP || spu.repPrice || ""}" type="button">
+                <span class="sku-row-title"><strong>⚡ 直接带入该系列主力代表价</strong></span>
+                <strong style="color:var(--accent);flex-shrink:0">¥${(spu.medP || spu.repPrice || 0).toFixed(2)}</strong>
               </button>
               ${childSkus
-                .map(([sku, name, _, p, sales]) => {
+                .map(([sku, name, _, p]) => {
                   return `
-                    <button class="sku-row-btn" data-pick-sku="${escapeHtml(sku)}" data-pick-name="${escapeHtml(name)}" data-pick-ser="${escapeHtml(spu.name)}" data-pick-price="${p > 0 ? p : ""}">
-                      <span style="min-width:0;overflow:hidden;text-overflow:ellipsis">${escapeHtml(name)} <span style="color:var(--text-muted)">(${escapeHtml(sku)}${sales > 0 ? ` · 月销${sales}` : ""})</span></span>
+                    <button class="sku-row-btn" data-pick-sku="${escapeHtml(sku)}" data-pick-name="${escapeHtml(name)}" data-pick-ser="${escapeHtml(spu.name)}" data-pick-price="${p > 0 ? p : ""}" type="button">
+                      <span class="sku-row-title">${escapeHtml(name)} <span style="color:var(--text-muted)">(${escapeHtml(sku)})</span></span>
                       <strong style="flex-shrink:0;color:${p > 0 ? "var(--accent)" : "var(--amber)"}">${p > 0 ? `¥${Number(p).toFixed(2)}` : "待补价"}</strong>
                     </button>
                   `;
@@ -822,15 +839,15 @@
         }
 
         return `
-          <div class="spu-item-card">
+          <div class="spu-item-card ${isExp ? "expanded" : ""}" data-spu-card="${spu.idx}">
             <div class="spu-item-head" data-toggle-spu="${spu.idx}">
-              <div style="min-width:0">
-                <div style="font-weight:700;font-size:13.8px">${escapeHtml(spu.name)}</div>
-                <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px">${escapeHtml(spu.cat)} · 含 ${spu.count} 个SKU${spu.sales > 0 ? ` · 11月销 ${spu.sales} 件` : ""} · 点击展开选机型</div>
+              <div style="min-width:0;flex:1">
+                <div style="font-weight:700;font-size:0.86rem;line-height:1.35;word-break:break-word">${escapeHtml(spu.name)}</div>
+                <div style="font-size:0.71rem;color:var(--text-muted);margin-top:2px">${escapeHtml(spu.cat)} · ${spu.count} 款SKU · ${isExp ? "▲ 点击收起" : "▼ 点击展开选机型"}</div>
               </div>
               <div style="text-align:right;flex-shrink:0">
                 <div class="spu-price-tag">${rangeStr}</div>
-                ${repLoc > 0 ? `<div style="font-size:11px;color:var(--text-muted)">主力≈ ${tMeta.symbol}${formatCurrencyAmount(repLoc, tMeta)}</div>` : ""}
+                ${repLoc > 0 ? `<div style="font-size:0.68rem;color:var(--text-muted)">≈ ${tMeta.symbol}${formatCurrencyAmount(repLoc, tMeta)}</div>` : ""}
               </div>
             </div>
             ${subSkusHtml}
@@ -841,6 +858,9 @@
   }
 
   function applyPickedProduct(title, sub, code, priceCny) {
+    if (document.activeElement && typeof document.activeElement.blur === "function") {
+      document.activeElement.blur();
+    }
     dealState.selectedTitle = title;
     dealState.selectedSub = sub;
     dealState.selectedCode = code;
@@ -848,11 +868,13 @@
     saveDealForm();
     dEls.spuModal.classList.add("hidden");
     renderDealAll();
+    requestAnimationFrame(() => {
+      if (dEls.dealWorkspace) dEls.dealWorkspace.scrollTo({ top: 0, behavior: "smooth" });
+    });
     if (!dealState.costCny) {
       window.SwiftFXApp.showToast("该编码暂无财务结算价，请手填预估人民币结算价");
-      dEls.costCnyInput.focus();
     } else {
-      window.SwiftFXApp.showToast(`已带入：${title}（结算价 ¥${dealState.costCny}）`);
+      window.SwiftFXApp.showToast(`已选：${title}（¥${dealState.costCny}）`);
     }
   }
 
@@ -1224,7 +1246,7 @@
       if (pmCard && dealState.catalog) {
         const pm = (dealState.catalog.pmSeries || []).find((x) => x.id === pmCard.getAttribute("data-pick-pm"));
         if (pm) {
-          applyPickedProduct(pm.name, `PM确认基准价 · ${pm.spec || pm.cat}`, pm.id, pm.price);
+          applyPickedProduct(pm.name, `系列基准价 · ${pm.spec || pm.cat}`, pm.id, pm.price);
         }
         return;
       }
@@ -1243,8 +1265,17 @@
       const toggleHead = e.target.closest("[data-toggle-spu]");
       if (toggleHead) {
         const idx = Number(toggleHead.getAttribute("data-toggle-spu"));
-        dealState.expandedSpuIdx = dealState.expandedSpuIdx === idx ? null : idx;
+        const expanding = dealState.expandedSpuIdx !== idx;
+        dealState.expandedSpuIdx = expanding ? idx : null;
         renderSpuPicker();
+        if (expanding) {
+          requestAnimationFrame(() => {
+            const cardEl = dEls.spuListContainer.querySelector(`[data-spu-card="${idx}"]`);
+            if (cardEl) {
+              cardEl.scrollIntoView({ behavior: "smooth", block: "start" });
+            }
+          });
+        }
       }
     });
 

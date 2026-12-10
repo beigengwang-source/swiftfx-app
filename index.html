@@ -4,11 +4,10 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>极速汇率 · 达人谈单算账</title>
-  <meta name="description" content="专为 iPhone 17 Pro Max 与 macOS 打造的实时多币种汇率换算、SPU结算价查询与 KOL/KOC 谈单 ROI 毛利测算工具。" />
+  <meta name="description" content="适配 iPhone 15-18 全系、iPhone Duo 折叠屏与 macOS 的实时多币种汇率换算、SPU结算价查询与 KOL/KOC 谈单 ROI 毛利测算工具。" />
   <meta name="theme-color" content="#090d16" media="(prefers-color-scheme: dark)" />
-  <meta name="theme-color" content="#f3f5f9" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#f2f5fa" media="(prefers-color-scheme: light)" />
 
-  <!-- iOS Standalone App Meta (iPhone 17 Pro Max Dynamic Island & Safe Area Ready) -->
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -20,7 +19,7 @@
 </head>
 <body>
   <div class="app-shell">
-    <!-- Top Glass Header -->
+    <!-- Compact Top Glass Header -->
     <header class="app-header">
       <div class="header-top">
         <div class="brand-group">
@@ -36,15 +35,16 @@
         <div class="header-actions">
           <button id="refreshBtn" class="icon-btn" title="立即联网更新最新波动汇率 (⌘R)">
             <span id="refreshIcon">↻</span>
-            <span>刷新</span>
+            <span class="btn-label-hide-xs">刷新</span>
           </button>
-          <button id="copyAllBtn" class="icon-btn" title="一键复制全部币种换算摘要">📋 摘要</button>
-          <button id="manageBtn" class="icon-btn" title="添加、移除或排序币种">＋币种</button>
+          <button id="manageBtn" class="icon-btn" title="添加或管理全球 42 国货币">＋币种</button>
+          <button id="deviceScaleBtn" class="icon-btn" title="切换手机型号适配与界面显示比例">📱<span class="btn-label-hide-xs">比例</span></button>
+          <button id="copyAllBtn" class="icon-btn" title="一键复制当前全部币种换算摘要">📋</button>
           <button id="themeBtn" class="icon-btn" title="切换深色/浅色主题">🌓</button>
         </div>
       </div>
 
-      <!-- Primary Mode Switcher: Live FX Converter vs KOL/KOC Deal-Desk ROI Calculator -->
+      <!-- Primary Mode Switcher -->
       <div class="nav-segment">
         <button id="tabFxBtn" class="nav-seg-btn active" type="button">💱 极速汇率计算器</button>
         <button id="tabDealBtn" class="nav-seg-btn" type="button">🎯 达人谈单 ROI 算账</button>
@@ -54,67 +54,86 @@
       <div id="fxSubToolbar" class="header-sub">
         <div id="presetTabs" class="preset-tabs"></div>
         <div class="mode-toggle" title="切换实时市场波动汇率与手动锁定结算汇率">
-          <button id="modeLiveBtn" class="mode-btn active">实时汇率</button>
-          <button id="modeLockedBtn" class="mode-btn">🔒 结算价</button>
+          <button id="modeLiveBtn" class="mode-btn active">实时价</button>
+          <button id="modeLockedBtn" class="mode-btn">🔒结算价</button>
         </div>
       </div>
     </header>
 
     <!-- iPhone Safari Add-to-Home-Screen One-Time Tip -->
     <div id="iosInstallTip" class="ios-install-tip hidden">
-      <span>📱 点底部 Safari <strong>分享按钮 → 添加到主屏幕</strong>，即可在 17 Pro Max 上全屏独立秒开、离线可用</span>
+      <span>📲 点 Safari 底部 <strong>分享 → 添加到主屏幕</strong>，全屏独立秒开</span>
       <button id="closeIosTipBtn" class="ios-install-close" aria-label="关闭提示">✕</button>
     </div>
 
     <!-- ================================================================
-         VIEW 1: Multi-Currency Live Converter + Built-In Arithmetic Keypad
+         VIEW 1: Multi-Currency Live Converter + Formula Screen + Keypad
          ================================================================ -->
     <main id="fxWorkspace" class="workspace">
-      <section class="currency-list-wrap">
+      <section id="currencyListWrap" class="currency-list-wrap">
+        <div class="list-hint-bar">
+          <span>💡 按住左侧 <strong>⠿</strong> 或长按卡片可浮动调序，点 <strong>✕</strong> 直接删掉不需要的国家</span>
+          <span id="currencyCountText"></span>
+        </div>
         <div id="currencyList" class="currency-list"></div>
         <div class="list-footer-actions">
-          <button id="openManageFooterBtn" class="pill-action-btn">＋ 添加 / 排序全球 42 种货币</button>
+          <button id="openManageFooterBtn" class="pill-action-btn">＋ 添加国家币种（支持 42 国货币）</button>
           <button id="openLockFooterBtn" class="pill-action-btn">🔒 设定固定结算汇率</button>
         </div>
       </section>
 
       <aside id="keypadPanel" class="keypad-panel">
-        <div class="keypad-bar">
-          <div id="activeIndicator" class="active-indicator">正在输入 CNY</div>
-          <div class="quick-chips">
-            <button class="chip-btn" data-quick-amt="100">100</button>
-            <button class="chip-btn" data-quick-amt="1000">1千</button>
-            <button class="chip-btn" data-quick-amt="10000">1万</button>
-            <button class="chip-btn" data-quick-amt="100000">10万</button>
-            <button id="toggleKeypadBtn" class="chip-btn hide-on-wide">收起</button>
+        <!-- Dedicated Calculator Input & Calculation Process Display Screen -->
+        <div id="calcScreen" class="calc-screen" title="点击展开/聚焦计算器输入区">
+          <div class="calc-screen-top">
+            <span id="calcActiveTag" class="calc-active-tag">🇨🇳 CNY 人民币 · 输入中</span>
+            <button id="toggleKeypadBtn" class="calc-collapse-btn hide-on-wide" type="button">收起键盘</button>
+          </div>
+          <div id="calcExprLine" class="calc-screen-expr">输入数字或带括号算式，如 (200+50)×0.85</div>
+          <div class="calc-screen-main">
+            <span id="calcMagBadge" class="calc-screen-mag hidden"></span>
+            <div id="calcValueLine" class="calc-screen-val">¥ 100</div>
           </div>
         </div>
 
-        <div id="keypadGrid" class="keypad-grid">
-          <button class="key-btn fn fn-clear" data-key="C">C</button>
-          <button class="key-btn fn" data-key="%">%</button>
-          <button class="key-btn fn" data-key="BACK">⌫</button>
-          <button class="key-btn op" data-key="/">÷</button>
+        <div class="keypad-body-collapsible">
+          <div class="keypad-bar">
+            <div class="quick-chips">
+              <button class="chip-btn" data-key="%">%</button>
+              <button class="chip-btn" data-key="00">00</button>
+              <button class="chip-btn" data-quick-amt="100">100</button>
+              <button class="chip-btn" data-quick-amt="1000">1千</button>
+              <button class="chip-btn" data-quick-amt="10000">1万</button>
+              <button class="chip-btn" data-quick-amt="100000">10万</button>
+            </div>
+          </div>
 
-          <button class="key-btn" data-key="7">7</button>
-          <button class="key-btn" data-key="8">8</button>
-          <button class="key-btn" data-key="9">9</button>
-          <button class="key-btn op" data-key="*">×</button>
+          <div id="keypadGrid" class="keypad-grid">
+            <button class="key-btn fn fn-clear" data-key="C">C</button>
+            <button class="key-btn op" data-key="(">(</button>
+            <button class="key-btn op" data-key=")">)</button>
+            <button class="key-btn op" data-key="/">÷</button>
 
-          <button class="key-btn" data-key="4">4</button>
-          <button class="key-btn" data-key="5">5</button>
-          <button class="key-btn" data-key="6">6</button>
-          <button class="key-btn op" data-key="-">−</button>
+            <button class="key-btn" data-key="7">7</button>
+            <button class="key-btn" data-key="8">8</button>
+            <button class="key-btn" data-key="9">9</button>
+            <button class="key-btn op" data-key="*">×</button>
 
-          <button class="key-btn" data-key="1">1</button>
-          <button class="key-btn" data-key="2">2</button>
-          <button class="key-btn" data-key="3">3</button>
-          <button class="key-btn op" data-key="+">+</button>
+            <button class="key-btn" data-key="4">4</button>
+            <button class="key-btn" data-key="5">5</button>
+            <button class="key-btn" data-key="6">6</button>
+            <button class="key-btn op" data-key="-">−</button>
 
-          <button class="key-btn" data-key="00">00</button>
-          <button class="key-btn" data-key="0">0</button>
-          <button class="key-btn" data-key=".">.</button>
-          <button class="key-btn eq" data-key="=">=</button>
+            <button class="key-btn" data-key="1">1</button>
+            <button class="key-btn" data-key="2">2</button>
+            <button class="key-btn" data-key="3">3</button>
+            <button class="key-btn op" data-key="+">+</button>
+
+            <button class="key-btn" data-key="0">0</button>
+            <button class="key-btn" data-key=".">.</button>
+            <button class="key-btn fn" data-key="BACK">⌫</button>
+            <button class="key-btn eq" data-key="=">=</button>
+          </div>
         </div>
       </aside>
     </main>
@@ -124,29 +143,26 @@
          ================================================================ -->
     <main id="dealWorkspace" class="deal-workspace view-hidden">
       <div class="deal-grid-layout">
-        <!-- Left Column: Product SPU + Price Policy + KOL Quote Terms -->
-        <div style="display:flex;flex-direction:column;gap:12px">
-          <!-- Card 1: Product SPU / Settlement Cost & Cloud Hot-Update Bar -->
+        <!-- Left Column -->
+        <div class="deal-left-col">
           <section class="deal-card">
             <div class="deal-card-header">
-              <div>
+              <div style="min-width:0;flex:1">
                 <div class="deal-card-title">📦 产品 SPU / 结算价带入</div>
-                <div id="catalogStatusText" style="font-size:11px;color:var(--text-muted);margin-top:2px">正在加载产品库…</div>
+                <div id="catalogStatusText" style="font-size:0.69rem;color:var(--text-muted);margin-top:2px;word-break:break-word">正在加载产品库…</div>
               </div>
               <button id="openUpdateCenterBtn" class="sync-badge-btn" type="button">🔄 价格库同步</button>
             </div>
 
-            <!-- Shown only on unauthorized device before first Feishu link / Team Key bind -->
             <div id="unlockBanner" class="unlock-banner view-hidden">
-              <div style="font-size:12px;font-weight:700;color:var(--accent)">🔐 首次激活内部 SPU 结算价自动同步</div>
-              <div style="font-size:11.5px;color:var(--text-secondary);margin-top:2px">输入团队授权口令（或粘贴飞书专属激活链接），后续每次打开自动获取最新价格与新品</div>
+              <div style="font-size:0.75rem;font-weight:700;color:var(--accent)">🔐 首次激活内部 SPU 结算价自动同步</div>
+              <div style="font-size:0.71rem;color:var(--text-secondary);margin-top:2px">输入团队授权口令（或粘贴飞书专属激活链接），后续每次打开自动获取最新价格与新品</div>
               <div class="unlock-row">
-                <input id="teamKeyQuickInput" class="deal-input" style="height:35px;font-size:13px" type="text" placeholder="输入团队口令或粘贴飞书链接" />
-                <button id="teamKeyUnlockBtn" class="small-btn primary" style="white-space:nowrap;padding:0 14px" type="button">一键同步</button>
+                <input id="teamKeyQuickInput" class="deal-input" style="height:2.15rem;font-size:0.8rem" type="text" placeholder="输入团队口令或粘贴飞书链接" />
+                <button id="teamKeyUnlockBtn" class="small-btn primary" style="white-space:nowrap;padding:0 12px" type="button">一键同步</button>
               </div>
             </div>
 
-            <!-- Selected SPU / SKU Trigger -->
             <div id="selectedSpuBox" class="selected-spu-box">
               <div class="spu-top-line">
                 <div id="spuTitleText" class="spu-title-text">选择或输入产品系列</div>
@@ -160,22 +176,21 @@
             <div class="deal-row-2">
               <div class="field-box">
                 <label class="field-label" for="costCnyInput">
-                  <span>人民币结算价 (¥ CNY)</span>
-                  <span style="color:var(--accent)">支持算式</span>
+                  <span>人民币结算价 (¥)</span>
+                  <span style="color:var(--accent)">可填算式</span>
                 </label>
-                <input id="costCnyInput" class="deal-input" type="text" inputmode="decimal" value="85" placeholder="如 85 或 85+15" />
+                <input id="costCnyInput" class="deal-input" type="text" inputmode="decimal" value="85" placeholder="如 85 或 (85+15)" />
                 <div id="costLocalHint" class="field-helper highlight"></div>
               </div>
 
               <div class="field-box">
-                <label class="field-label" for="dealCurrencySelect">谈判国家 / 结算当地币</label>
+                <label class="field-label" for="dealCurrencySelect">谈判国家 / 当地币</label>
                 <select id="dealCurrencySelect" class="deal-select"></select>
                 <div class="field-helper">随实时波动汇率自动换算</div>
               </div>
             </div>
           </section>
 
-          <!-- Card 2: Country Channel Policy & KOL / KOC Negotiation Terms -->
           <section class="deal-card">
             <div class="deal-card-header">
               <div class="deal-card-title">🤝 价格政策与 KOL / KOC 谈判条件</div>
@@ -183,30 +198,28 @@
 
             <div id="channelPresetBar" class="channel-preset-scroll"></div>
 
-            <!-- Bidirectional Fan Selling Price (Local Currency <-> CNY) -->
             <div class="deal-row-2">
               <div class="field-box">
                 <label class="field-label" for="priceLocalInput">
-                  <span>粉丝到手价 (当地币)</span>
-                  <span style="color:var(--accent)">可输×0.85</span>
+                  <span>粉丝到手价(当地币)</span>
+                  <span style="color:var(--accent)">支持算式</span>
                 </label>
-                <input id="priceLocalInput" class="deal-input" type="text" inputmode="decimal" placeholder="如 890000 或 990000*0.85" />
+                <input id="priceLocalInput" class="deal-input" type="text" inputmode="decimal" placeholder="如 890000*0.85" />
                 <div id="priceLocalMag" class="field-helper highlight"></div>
               </div>
 
               <div class="field-box">
                 <label class="field-label" for="priceCnyInput">
-                  <span>或填折人民币售价 (¥)</span>
+                  <span>或填折人民币售价(¥)</span>
                 </label>
                 <input id="priceCnyInput" class="deal-input" type="text" inputmode="decimal" placeholder="双向自动互转" />
                 <div id="multipleHint" class="field-helper"></div>
               </div>
             </div>
 
-            <!-- KOL Fixed Flat Fee (Supports Local / USD / CNY) -->
             <div style="margin-top:9px" class="field-box">
               <label class="field-label" for="flatFeeInput">
-                <span>达人固定坑位费 / 一口价（纯佣填 0，支持本币 / 美元 / 人民币）</span>
+                <span>达人固定坑位费（纯佣填 0，支持本币 / 美元 / 人民币）</span>
               </label>
               <div class="inline-fee-group">
                 <input id="flatFeeInput" class="deal-input" type="text" inputmode="decimal" placeholder="如 300" />
@@ -217,33 +230,33 @@
 
             <div class="deal-row-3">
               <div class="field-box">
-                <label class="field-label" for="kolCommInput">达人佣金 %</label>
+                <label class="field-label" for="kolCommInput">达人佣金%</label>
                 <input id="kolCommInput" class="deal-input" type="text" inputmode="decimal" value="10" />
               </div>
               <div class="field-box">
-                <label class="field-label" for="sampleQtyInput">免费寄样(件)</label>
+                <label class="field-label" for="sampleQtyInput">寄样(件)</label>
                 <input id="sampleQtyInput" class="deal-input" type="text" inputmode="numeric" value="1" />
               </div>
               <div class="field-box">
-                <label class="field-label" for="estOrdersInput">预估下单(件)</label>
+                <label class="field-label" for="estOrdersInput">预估单量</label>
                 <input id="estOrdersInput" class="deal-input" type="text" inputmode="numeric" value="80" />
               </div>
             </div>
 
             <div class="deal-row-2">
               <div class="field-box">
-                <label class="field-label" for="platFeeInput">平台综合扣点+税履费 %</label>
+                <label class="field-label" for="platFeeInput">平台扣点+税履费%</label>
                 <input id="platFeeInput" class="deal-input" type="text" inputmode="decimal" value="22" />
               </div>
               <div class="field-box">
-                <label class="field-label" for="returnRateInput">预估取消/退货率 %</label>
+                <label class="field-label" for="returnRateInput">预估取消/退货率%</label>
                 <input id="returnRateInput" class="deal-input" type="text" inputmode="decimal" value="15" />
               </div>
             </div>
           </section>
         </div>
 
-        <!-- Right Column: Instant Traffic-Light Profit, Break-Even & ROAS Decision Card -->
+        <!-- Right Column -->
         <section class="deal-card">
           <div class="deal-card-header">
             <div class="deal-card-title">📊 谈单盈亏与保本 ROI 实时诊断</div>
@@ -266,15 +279,15 @@
     </main>
   </div>
 
-  <!-- Modal 1: Add / Reorder Currencies -->
+  <!-- Modal 1: Add / Manage Currencies -->
   <div id="manageModal" class="modal-backdrop hidden">
     <div class="modal-sheet">
       <div class="modal-header">
-        <div class="modal-title">管理与添加币种（42 国货币）</div>
+        <div class="modal-title">添加与管理国家币种（共 42 国）</div>
         <button id="closeManageModal" class="modal-close">✕</button>
       </div>
       <div class="modal-search-bar">
-        <input id="currencySearchInput" class="search-input" type="search" placeholder="搜索币种代码或名称，如 VND / 越南盾 / 英镑 / KRW…" />
+        <input id="currencySearchInput" class="search-input" type="search" placeholder="搜索币种代码或国家，如 VND / 越南盾 / 英镑 / KRW…" />
       </div>
       <div id="catalogContainer" class="modal-body"></div>
     </div>
@@ -309,7 +322,7 @@
     </div>
   </div>
 
-  <!-- Modal 3: SPU Series & 14,455 SKU Fast Selector -->
+  <!-- Modal 3: SPU Series & 14,455 SKU Fast Selector (Occlusion-Free) -->
   <div id="spuModal" class="modal-backdrop hidden">
     <div class="modal-sheet" style="max-width:580px">
       <div class="modal-header">
@@ -340,7 +353,32 @@
     </div>
   </div>
 
-  <!-- Toast Feedback -->
+  <!-- Modal 5: Device Model & Display Scale Adaptation Picker (iPhone 15~18 / Duo / Mac) -->
+  <div id="deviceModal" class="modal-backdrop hidden">
+    <div class="modal-sheet" style="max-width:480px">
+      <div class="modal-header">
+        <div class="modal-title">📱 机型屏幕适配与显示比例</div>
+        <button id="closeDeviceModal" class="modal-close">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="info-callout" id="detectedScreenInfo">
+          已自动检测当前屏幕尺寸并匹配推荐比例；你也可以直接指定手机型号或微调字号与布局紧凑度。
+        </div>
+
+        <div class="form-label">1. 选择你的设备型号（适配 iPhone 15 ~ 18 全系、Duo 折叠屏及 Mac）</div>
+        <div id="deviceOptionList" class="device-grid"></div>
+
+        <div class="form-label">2. 调整界面显示比例（实时生效）</div>
+        <div id="scalePillList" class="scale-pills"></div>
+
+        <div style="margin-top:16px">
+          <button id="confirmDeviceModalBtn" class="deal-primary-btn" style="width:100%" type="button">✓ 完成并保存当前显示比例</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Non-Occluding Bottom Toast (Supports Undo Delete) -->
   <div id="toast" class="toast"></div>
 
   <script src="./currencies.js"></script>

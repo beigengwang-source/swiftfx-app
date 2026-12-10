@@ -1,67 +1,104 @@
 /* ==========================================================================
-   极速汇率 (SwiftFX) — iOS 17 Pro Max & macOS Native Adaptive Stylesheet
-   Apple Human Interface Guidelines Inspired · Zero External Dependencies
+   极速汇率 (SwiftFX) v2.2 — Multi-Device Precision Adaptive Stylesheet
+   Supports:
+     • iPhone 15 / 16 / 17 / 18 (Standard, Plus/Air, Pro, Pro Max)
+     • iPhone Duo (Folded Cover Screen & Unfolded Dual-Pane Inner Display)
+     • macOS Native Desktop Window & Menu Bar Quick Popover
    ========================================================================== */
 
 :root {
-  --bg-app: #f3f5f9;
-  --bg-surface: rgba(255, 255, 255, 0.88);
+  --ui-scale: 1;
+  --key-h: 44px;
+  --card-py: 9px;
+  --card-px: 11px;
+  --bg-app: #f2f5fa;
+  --bg-surface: rgba(255, 255, 255, 0.92);
   --bg-surface-solid: #ffffff;
-  --bg-active-card: linear-gradient(135deg, #eef4ff 0%, #e4eeff 100%);
+  --bg-active-card: linear-gradient(135deg, #eef4ff 0%, #e3edff 100%);
+  --bg-calc-screen: #0f172a;
+  --text-calc-expr: #94a3b8;
+  --text-calc-val: #f8fafc;
   --border-active: #2563eb;
-  --border-subtle: rgba(15, 23, 42, 0.08);
+  --border-subtle: rgba(15, 23, 42, 0.09);
   --text-primary: #0f172a;
   --text-secondary: #475569;
   --text-muted: #94a3b8;
   --accent: #2563eb;
-  --accent-soft: rgba(37, 99, 235, 0.12);
-  --accent-hover: #1d4ed8;
+  --accent-soft: rgba(37, 99, 235, 0.11);
   --green: #10b981;
   --green-soft: rgba(16, 185, 129, 0.14);
   --amber: #f59e0b;
   --amber-soft: rgba(245, 158, 11, 0.15);
   --red: #ef4444;
-  --keypad-bg: rgba(241, 245, 249, 0.94);
+  --red-soft: rgba(239, 68, 68, 0.12);
+  --keypad-bg: rgba(241, 245, 249, 0.96);
   --key-num-bg: #ffffff;
   --key-op-bg: #e2e8f0;
   --key-accent-bg: #2563eb;
   --key-accent-text: #ffffff;
-  --shadow-card: 0 2px 10px rgba(15, 23, 42, 0.04);
-  --shadow-active: 0 8px 24px rgba(37, 99, 235, 0.14);
-  --shadow-keypad: 0 -8px 28px rgba(15, 23, 42, 0.08);
-  --radius-lg: 18px;
-  --radius-md: 13px;
-  --radius-sm: 9px;
+  --shadow-card: 0 2px 8px rgba(15, 23, 42, 0.04);
+  --shadow-active: 0 6px 20px rgba(37, 99, 235, 0.14);
+  --shadow-float: 0 18px 40px rgba(15, 23, 42, 0.26);
+  --shadow-keypad: 0 -6px 24px rgba(15, 23, 42, 0.08);
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
 }
 
 [data-theme="dark"] {
   --bg-app: #090d16;
-  --bg-surface: rgba(20, 27, 45, 0.86);
-  --bg-surface-solid: #141b2d;
-  --bg-active-card: linear-gradient(135deg, rgba(37, 99, 235, 0.24) 0%, rgba(29, 78, 216, 0.16) 100%);
+  --bg-surface: rgba(19, 26, 43, 0.92);
+  --bg-surface-solid: #141c2e;
+  --bg-active-card: linear-gradient(135deg, rgba(37, 99, 235, 0.26) 0%, rgba(29, 78, 216, 0.16) 100%);
+  --bg-calc-screen: #060911;
+  --text-calc-expr: #94a3b8;
+  --text-calc-val: #f8fafc;
   --border-active: #3b82f6;
-  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-subtle: rgba(255, 255, 255, 0.09);
   --text-primary: #f8fafc;
   --text-secondary: #94a3b8;
   --text-muted: #64748b;
   --accent: #3b82f6;
   --accent-soft: rgba(59, 130, 246, 0.18);
-  --accent-hover: #60a5fa;
   --green: #34d399;
   --green-soft: rgba(52, 211, 153, 0.16);
   --amber: #fbbf24;
   --amber-soft: rgba(251, 191, 36, 0.18);
   --red: #f87171;
-  --keypad-bg: rgba(15, 21, 35, 0.95);
+  --red-soft: rgba(248, 113, 113, 0.16);
+  --keypad-bg: rgba(14, 20, 34, 0.97);
   --key-num-bg: #1e293b;
-  --key-op-bg: #293548;
+  --key-op-bg: #283548;
   --key-accent-bg: #3b82f6;
   --key-accent-text: #ffffff;
-  --shadow-card: 0 4px 14px rgba(0, 0, 0, 0.24);
-  --shadow-active: 0 8px 26px rgba(37, 99, 235, 0.28);
-  --shadow-keypad: 0 -10px 30px rgba(0, 0, 0, 0.45);
+  --shadow-card: 0 3px 12px rgba(0, 0, 0, 0.24);
+  --shadow-active: 0 8px 24px rgba(37, 99, 235, 0.28);
+  --shadow-float: 0 20px 44px rgba(0, 0, 0, 0.55);
+  --shadow-keypad: 0 -8px 28px rgba(0, 0, 0, 0.45);
+}
+
+/* Device Model Profile Tunings */
+[data-device="iph_std_pro"] {
+  --key-h: 39px;
+  --card-py: 8px;
+  --card-px: 10px;
+}
+
+[data-device="iph_promax"] {
+  --key-h: 45px;
+  --card-py: 10px;
+  --card-px: 12px;
+}
+
+[data-device="iph_duo"] {
+  --key-h: 41px;
+  --card-py: 8.5px;
+  --card-px: 10.5px;
+}
+
+[data-device="mac_desktop"] {
+  --key-h: 46px;
+  --card-py: 10px;
+  --card-px: 13px;
 }
 
 * {
@@ -69,11 +106,19 @@
   -webkit-tap-highlight-color: transparent;
 }
 
-html, body {
+html {
+  font-size: calc(16px * var(--ui-scale, 1));
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+body {
   margin: 0;
   padding: 0;
   width: 100%;
-  height: 100%;
+  height: 100vh;
+  height: 100dvh;
   overflow: hidden;
   background: var(--bg-app);
   color: var(--text-primary);
@@ -88,14 +133,18 @@ html, body {
   flex-direction: column;
   width: 100%;
   height: 100%;
-  max-width: 1040px;
+  max-width: 1280px;
   margin: 0 auto;
+  overflow: hidden;
   position: relative;
 }
 
-/* Header & Live Status Bar */
+/* ==========================================================================
+   Compact Top Header (Zero Horizontal Overflow on 375px ~ 1280px)
+   ========================================================================== */
+
 .app-header {
-  padding: calc(var(--safe-top) + 10px) 16px 10px;
+  padding: calc(var(--safe-top) + 7px) 12px 8px;
   background: var(--bg-surface);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
@@ -104,38 +153,39 @@ html, body {
   flex-shrink: 0;
 }
 
-/* Extra breathing room when embedded inside macOS window with traffic lights */
 body.is-macos-window .app-header {
-  padding-top: 12px;
+  padding-top: 9px;
 }
 
 .header-top {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px;
+  min-width: 0;
 }
 
 .brand-group {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
+  flex: 1;
 }
 
 .brand-logo {
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 9px;
   background: linear-gradient(135deg, #2563eb 0%, #06b6d4 100%);
   color: #fff;
   display: flex;
   align-items: center;
   justify-content: center;
   font-weight: 800;
-  font-size: 16px;
+  font-size: 0.88rem;
   letter-spacing: -0.5px;
-  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.3);
+  box-shadow: 0 3px 10px rgba(37, 99, 235, 0.28);
   flex-shrink: 0;
 }
 
@@ -143,39 +193,47 @@ body.is-macos-window .app-header {
   display: flex;
   flex-direction: column;
   min-width: 0;
+  flex: 1;
 }
 
 .brand-name {
-  font-size: 17px;
+  font-size: 0.98rem;
   font-weight: 700;
-  letter-spacing: -0.3px;
-  line-height: 1.2;
+  letter-spacing: -0.2px;
+  line-height: 1.15;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .status-line {
   display: flex;
   align-items: center;
   gap: 5px;
-  font-size: 11.5px;
+  font-size: 0.69rem;
   color: var(--text-secondary);
   margin-top: 2px;
+  min-width: 0;
+}
+
+#statusText {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .status-dot {
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
   background: var(--green);
-  box-shadow: 0 0 0 3px var(--green-soft);
+  box-shadow: 0 0 0 2.5px var(--green-soft);
   flex-shrink: 0;
 }
 
 .status-dot.offline {
   background: var(--amber);
-  box-shadow: 0 0 0 3px var(--amber-soft);
+  box-shadow: 0 0 0 2.5px var(--amber-soft);
 }
 
 .status-dot.loading {
@@ -191,7 +249,7 @@ body.is-macos-window .app-header {
 .header-actions {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   flex-shrink: 0;
 }
 
@@ -199,32 +257,34 @@ body.is-macos-window .app-header {
   border: 1px solid var(--border-subtle);
   background: var(--bg-surface-solid);
   color: var(--text-primary);
-  height: 34px;
-  min-width: 34px;
-  padding: 0 10px;
-  border-radius: 10px;
+  height: 1.95rem;
+  min-width: 1.95rem;
+  padding: 0 7px;
+  border-radius: 8px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
-  font-size: 12.5px;
+  gap: 3px;
+  font-size: 0.74rem;
   font-weight: 600;
   cursor: pointer;
   touch-action: manipulation;
-  transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease;
+  white-space: nowrap;
+  transition: transform 0.1s ease, background 0.15s ease;
 }
 
 .icon-btn:active {
   transform: scale(0.94);
 }
 
-.icon-btn.active-mode {
-  background: var(--amber-soft);
-  border-color: var(--amber);
-  color: var(--amber);
+@media (max-width: 420px) {
+  .btn-label-hide-xs {
+    display: none;
+  }
 }
 
 .spin {
+  display: inline-block;
   animation: spinAnim 0.75s linear infinite;
 }
 
@@ -233,23 +293,60 @@ body.is-macos-window .app-header {
   to { transform: rotate(360deg); }
 }
 
-/* Sub-toolbar: Presets + Rate Mode Segmented Switch */
+/* Primary Mode Segmented Switch */
+.nav-segment {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  background: var(--bg-app);
+  padding: 2.5px;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle);
+  margin-top: 7px;
+}
+
+.nav-seg-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+  font-weight: 700;
+  padding: 5.5px 8px;
+  border-radius: 7.5px;
+  cursor: pointer;
+  touch-action: manipulation;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nav-seg-btn.active {
+  background: var(--bg-surface-solid);
+  color: var(--accent);
+  box-shadow: 0 1px 6px rgba(15, 23, 42, 0.08);
+}
+
+/* Sub-toolbar: Quick Template Apply + Rate Mode */
 .header-sub {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  margin-top: 10px;
+  gap: 6px;
+  margin-top: 7px;
+  min-width: 0;
 }
 
 .preset-tabs {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   overflow-x: auto;
   scrollbar-width: none;
-  -ms-overflow-style: none;
-  padding-bottom: 1px;
+  min-width: 0;
+  flex: 1;
 }
 
 .preset-tabs::-webkit-scrollbar {
@@ -257,30 +354,30 @@ body.is-macos-window .app-header {
 }
 
 .preset-tab {
-  border: none;
-  background: transparent;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface-solid);
   color: var(--text-secondary);
-  padding: 5px 11px;
+  padding: 3.5px 9px;
   border-radius: 999px;
-  font-size: 12.5px;
+  font-size: 0.72rem;
   font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
   touch-action: manipulation;
-  transition: all 0.15s ease;
+  flex-shrink: 0;
 }
 
 .preset-tab.active {
   background: var(--accent);
+  border-color: var(--accent);
   color: #ffffff;
-  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.28);
 }
 
 .mode-toggle {
   display: inline-flex;
   background: var(--bg-app);
   padding: 2px;
-  border-radius: 9px;
+  border-radius: 8px;
   border: 1px solid var(--border-subtle);
   flex-shrink: 0;
 }
@@ -289,10 +386,10 @@ body.is-macos-window .app-header {
   border: none;
   background: transparent;
   color: var(--text-secondary);
-  font-size: 11.5px;
+  font-size: 0.7rem;
   font-weight: 600;
-  padding: 4px 8px;
-  border-radius: 7px;
+  padding: 3px 7px;
+  border-radius: 6px;
   cursor: pointer;
   white-space: nowrap;
   touch-action: manipulation;
@@ -301,7 +398,7 @@ body.is-macos-window .app-header {
 .mode-btn.active {
   background: var(--bg-surface-solid);
   color: var(--text-primary);
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
 }
 
 .mode-btn.locked-active {
@@ -309,90 +406,113 @@ body.is-macos-window .app-header {
   color: #fff;
 }
 
-/* iOS Add-to-Home-Screen Banner (shown only in mobile browser, hidden once installed) */
 .ios-install-tip {
-  margin: 8px 14px 0;
-  padding: 9px 12px;
-  border-radius: 12px;
+  margin: 6px 12px 0;
+  padding: 7px 10px;
+  border-radius: 10px;
   background: var(--accent-soft);
   border: 1px solid rgba(37, 99, 235, 0.25);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  font-size: 12px;
+  gap: 8px;
+  font-size: 0.72rem;
   color: var(--text-primary);
   flex-shrink: 0;
-}
-
-.ios-install-tip.hidden {
-  display: none !important;
 }
 
 .ios-install-close {
   border: none;
   background: transparent;
   color: var(--text-secondary);
-  font-size: 16px;
-  padding: 2px 6px;
+  font-size: 14px;
+  padding: 2px 5px;
   cursor: pointer;
 }
 
-/* Main Workspace (List + Responsive Keypad) */
+.hidden, .view-hidden {
+  display: none !important;
+}
+
+/* ==========================================================================
+   Main FX Workspace (Adaptive: Mobile Single-Pane | Duo Unfolded & Mac Dual-Pane)
+   ========================================================================== */
+
 .workspace {
   flex: 1;
   display: flex;
   flex-direction: column;
   min-height: 0;
+  min-width: 0;
   overflow: hidden;
 }
 
 .currency-list-wrap {
   flex: 1;
+  min-height: 0;
+  min-width: 0;
   overflow-y: auto;
+  overflow-x: hidden;
   -webkit-overflow-scrolling: touch;
-  padding: 10px 14px 18px;
+  padding: 8px 12px 14px;
+  position: relative;
+}
+
+.list-hint-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.69rem;
+  color: var(--text-muted);
+  margin: 0 2px 6px;
+  gap: 6px;
 }
 
 .currency-list {
   display: grid;
-  grid-template-columns: 1fr;
-  gap: 8px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 7px;
+  position: relative;
 }
 
-/* Wide desktop 2-column mode when window >= 760px */
-@media (min-width: 760px) {
+/* Side-by-side Calculator Dock for iPhone Duo Unfolded (>= 620px) & Mac Desktop (>= 720px) */
+@media (min-width: 620px) {
   .workspace {
     flex-direction: row;
   }
   .currency-list-wrap {
-    padding: 14px 16px 24px;
-  }
-  .currency-list {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
+    padding: 12px 14px 20px;
   }
 }
 
-/* Currency Card */
+/* Only switch currency list to 2 columns when the window is wide enough (>= 1040px)
+   so each currency card gets >= 340px width and NEVER clips or squeezes! */
+@media (min-width: 1040px) {
+  .currency-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 9px;
+  }
+}
+
+/* ==========================================================================
+   Currency Card (With Hold-to-Float Drag Handle & Direct ✕ Delete)
+   ========================================================================== */
+
 .currency-card {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 11px 13px;
-  border-radius: var(--radius-md);
+  gap: 8px;
+  padding: var(--card-py) var(--card-px);
+  border-radius: 12px;
   background: var(--bg-surface-solid);
   border: 1.5px solid var(--border-subtle);
   box-shadow: var(--shadow-card);
   cursor: pointer;
-  touch-action: manipulation;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.1s ease;
+  touch-action: pan-y;
+  min-width: 0;
   position: relative;
-}
-
-.currency-card:active {
-  transform: scale(0.992);
+  transition: border-color 0.14s ease, box-shadow 0.14s ease, background 0.14s ease;
 }
 
 .currency-card.active {
@@ -401,23 +521,60 @@ body.is-macos-window .app-header {
   box-shadow: var(--shadow-active);
 }
 
+/* Floating Drag State */
+.currency-card.dragging-floating {
+  position: fixed !important;
+  z-index: 90 !important;
+  box-shadow: var(--shadow-float) !important;
+  border-color: var(--accent) !important;
+  transform: scale(1.025);
+  opacity: 0.96;
+  pointer-events: none;
+  transition: none !important;
+}
+
+.currency-card-placeholder {
+  border: 2px dashed var(--accent);
+  background: var(--accent-soft);
+  border-radius: 12px;
+  min-height: 58px;
+}
+
+.drag-handle {
+  color: var(--text-muted);
+  font-size: 1rem;
+  line-height: 1;
+  padding: 6px 3px 6px 0;
+  cursor: grab;
+  touch-action: none; /* Immediate zero-scroll-hijack drag on handle! */
+  flex-shrink: 0;
+  opacity: 0.65;
+  display: flex;
+  align-items: center;
+}
+
+.drag-handle:hover, .drag-handle:active {
+  color: var(--accent);
+  opacity: 1;
+}
+
 .card-left {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
-  flex-shrink: 0;
+  flex: 1;
 }
 
 .flag-badge {
-  width: 38px;
-  height: 38px;
-  border-radius: 11px;
+  width: 2.15rem;
+  height: 2.15rem;
+  border-radius: 9px;
   background: var(--bg-app);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 22px;
+  font-size: 1.25rem;
   flex-shrink: 0;
   border: 1px solid var(--border-subtle);
 }
@@ -426,53 +583,65 @@ body.is-macos-window .app-header {
   display: flex;
   flex-direction: column;
   min-width: 0;
+  flex: 1;
 }
 
 .code-row {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
+  min-width: 0;
 }
 
 .currency-code {
-  font-size: 15.5px;
+  font-size: 0.92rem;
   font-weight: 700;
-  letter-spacing: 0.2px;
+  flex-shrink: 0;
 }
 
 .currency-name {
-  font-size: 12px;
+  font-size: 0.74rem;
   color: var(--text-secondary);
   font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lock-pill, .base-pill {
+  font-size: 0.62rem;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 4px;
+  flex-shrink: 0;
 }
 
 .lock-pill {
-  font-size: 10px;
-  font-weight: 700;
-  padding: 1px 5px;
-  border-radius: 5px;
   background: var(--amber-soft);
   color: var(--amber);
   border: 1px solid rgba(245, 158, 11, 0.35);
 }
 
 .base-pill {
-  font-size: 10px;
-  font-weight: 700;
-  padding: 1px 6px;
-  border-radius: 5px;
   background: var(--accent);
   color: #fff;
 }
 
 .rate-sub {
-  font-size: 11px;
+  font-size: 0.67rem;
   color: var(--text-muted);
-  margin-top: 2px;
+  margin-top: 1px;
   font-variant-numeric: tabular-nums;
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
+  min-width: 0;
+}
+
+.rate-sub-text {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .rate-lock-trigger {
@@ -480,68 +649,55 @@ body.is-macos-window .app-header {
   background: transparent;
   color: var(--text-muted);
   padding: 0 2px;
-  font-size: 11px;
+  font-size: 0.7rem;
   cursor: pointer;
-  opacity: 0.8;
+  flex-shrink: 0;
 }
 
 .rate-lock-trigger:hover {
   color: var(--accent);
-  opacity: 1;
 }
 
-.delta-up {
-  color: #10b981;
-  font-weight: 600;
+.delta-up { color: #10b981; font-weight: 700; flex-shrink: 0; }
+.delta-down { color: #ef4444; font-weight: 700; flex-shrink: 0; }
+
+/* Card Right Amount + Quick Delete */
+.card-right-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  max-width: 54%;
 }
 
-.delta-down {
-  color: #ef4444;
-  font-weight: 600;
-}
-
-/* Right Value Side */
 .card-right {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
   min-width: 0;
-  flex: 1;
-}
-
-.expr-preview {
-  font-size: 11.5px;
-  color: var(--accent);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  margin-bottom: 1px;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .amount-row {
   display: flex;
   align-items: baseline;
   justify-content: flex-end;
-  gap: 5px;
+  gap: 3px;
   max-width: 100%;
 }
 
 .currency-symbol {
-  font-size: 13px;
+  font-size: 0.76rem;
   color: var(--text-muted);
   font-weight: 600;
   flex-shrink: 0;
 }
 
 .currency-amount {
-  font-size: 20px;
+  font-size: 1.16rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
-  letter-spacing: -0.4px;
-  line-height: 1.2;
+  letter-spacing: -0.3px;
+  line-height: 1.18;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -549,17 +705,203 @@ body.is-macos-window .app-header {
 
 .currency-card.active .currency-amount {
   color: var(--accent);
-  font-size: 22px;
+  font-size: 1.24rem;
 }
 
-/* Blinking caret on active input */
-.currency-card.active .currency-amount::after {
+.sub-right-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 2px;
+}
+
+.cn-magnitude {
+  font-size: 0.66rem;
+  font-weight: 600;
+  color: var(--accent);
+  background: var(--accent-soft);
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.copy-mini-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.68rem;
+  padding: 1px 4px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.copy-mini-btn:hover, .copy-mini-btn:active {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.card-delete-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.75rem;
+  cursor: pointer;
+  flex-shrink: 0;
+  opacity: 0.55;
+  touch-action: manipulation;
+  transition: background 0.14s ease, color 0.14s ease, opacity 0.14s ease;
+}
+
+.card-delete-btn:hover, .card-delete-btn:active {
+  background: var(--red-soft);
+  color: var(--red);
+  opacity: 1;
+}
+
+.list-footer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.pill-action-btn {
+  border: 1px dashed var(--border-subtle);
+  background: var(--bg-surface-solid);
+  color: var(--text-secondary);
+  padding: 7px 13px;
+  border-radius: 10px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  touch-action: manipulation;
+}
+
+/* ==========================================================================
+   Dedicated Calculator Input & Formula Display Screen + Keypad Dock
+   ========================================================================== */
+
+.keypad-panel {
+  background: var(--keypad-bg);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  border-top: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-keypad);
+  padding: 8px 11px calc(var(--safe-bottom) + 8px);
+  flex-shrink: 0;
+  z-index: 25;
+}
+
+/* Dedicated Calculator Display Screen (Always Visible Above Keys!) */
+.calc-screen {
+  background: var(--bg-calc-screen);
+  border-radius: 12px;
+  padding: 8px 12px;
+  margin-bottom: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.3);
+  cursor: pointer;
+}
+
+.calc-screen-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.7rem;
+  color: var(--text-calc-expr);
+}
+
+.calc-active-tag {
+  font-weight: 600;
+  color: #93c5fd;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.calc-collapse-btn {
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.08);
+  color: #e2e8f0;
+  font-size: 0.68rem;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.calc-screen-expr {
+  font-size: 0.82rem;
+  color: #cbd5e1;
+  font-variant-numeric: tabular-nums;
+  font-family: ui-monospace, SFMono-Regular, "SF Pro Display", Menlo, monospace;
+  text-align: right;
+  min-height: 1.15rem;
+  margin-top: 3px;
+  overflow-x: auto;
+  white-space: nowrap;
+  scrollbar-width: none;
+}
+
+.calc-screen-expr::-webkit-scrollbar {
+  display: none;
+}
+
+.calc-screen-main {
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 7px;
+  margin-top: 1px;
+  min-width: 0;
+}
+
+.calc-screen-mag {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #38bdf8;
+  background: rgba(56, 189, 248, 0.15);
+  padding: 1px 6px;
+  border-radius: 5px;
+  flex-shrink: 0;
+}
+
+.calc-screen-val {
+  font-size: 1.42rem;
+  font-weight: 800;
+  color: var(--text-calc-val);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.4px;
+  line-height: 1.18;
+  overflow-x: auto;
+  white-space: nowrap;
+  scrollbar-width: none;
+}
+
+.calc-screen-val::-webkit-scrollbar {
+  display: none;
+}
+
+.calc-screen-val::after {
   content: "";
   display: inline-block;
   width: 2px;
-  height: 18px;
-  background: var(--accent);
-  margin-left: 2px;
+  height: 1.1rem;
+  background: #3b82f6;
+  margin-left: 3px;
   vertical-align: -2px;
   animation: blinkCaret 1.05s steps(1) infinite;
 }
@@ -569,147 +911,60 @@ body.is-macos-window .app-header {
   51%, 100% { opacity: 0; }
 }
 
-.sub-right-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 2px;
-}
-
-.cn-magnitude {
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--accent);
-  background: var(--accent-soft);
-  padding: 1px 6px;
-  border-radius: 5px;
-  font-variant-numeric: tabular-nums;
-}
-
-.copy-mini-btn {
-  border: none;
-  background: transparent;
-  color: var(--text-muted);
-  font-size: 11.5px;
-  padding: 2px 5px;
-  border-radius: 5px;
-  cursor: pointer;
-  touch-action: manipulation;
-}
-
-.copy-mini-btn:hover, .copy-mini-btn:active {
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-
-.list-footer-actions {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  margin-top: 12px;
-}
-
-.pill-action-btn {
-  border: 1px dashed var(--border-subtle);
-  background: var(--bg-surface-solid);
-  color: var(--text-secondary);
-  padding: 9px 15px;
-  border-radius: 12px;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  touch-action: manipulation;
-}
-
-.pill-action-btn:active {
-  transform: scale(0.97);
-}
-
-/* Calculator Keypad */
-.keypad-panel {
-  background: var(--keypad-bg);
-  backdrop-filter: blur(22px);
-  -webkit-backdrop-filter: blur(22px);
-  border-top: 1px solid var(--border-subtle);
-  box-shadow: var(--shadow-keypad);
-  padding: 8px 12px calc(var(--safe-bottom) + 10px);
-  flex-shrink: 0;
-  z-index: 25;
-  transition: transform 0.2s ease;
-}
-
-.keypad-panel.collapsed {
-  padding-bottom: calc(var(--safe-bottom) + 6px);
-}
-
-.keypad-panel.collapsed .keypad-grid {
+.keypad-panel.collapsed .keypad-body-collapsible {
   display: none;
+}
+
+.keypad-panel.collapsed .calc-screen {
+  margin-bottom: 0;
 }
 
 .keypad-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 7px;
-  padding: 0 2px;
-}
-
-.keypad-panel.collapsed .keypad-bar {
-  margin-bottom: 0;
-}
-
-.active-indicator {
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--text-secondary);
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  margin-bottom: 6px;
+  gap: 4px;
 }
 
 .quick-chips {
   display: flex;
   align-items: center;
   gap: 5px;
+  width: 100%;
 }
 
 .chip-btn {
+  flex: 1;
   border: 1px solid var(--border-subtle);
   background: var(--bg-surface-solid);
   color: var(--text-secondary);
-  font-size: 11.5px;
+  font-size: 0.72rem;
   font-weight: 600;
-  padding: 4px 8px;
+  padding: 4px 0;
   border-radius: 7px;
   cursor: pointer;
   touch-action: manipulation;
+  text-align: center;
 }
 
 .chip-btn:active {
-  transform: scale(0.94);
+  transform: scale(0.95);
 }
 
 .keypad-grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 7px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
 }
 
 .key-btn {
   border: none;
-  height: 47px;
-  border-radius: 12px;
+  height: var(--key-h);
+  border-radius: 10px;
   background: var(--key-num-bg);
   color: var(--text-primary);
-  font-size: 20px;
+  font-size: 1.15rem;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
@@ -718,25 +973,24 @@ body.is-macos-window .app-header {
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: transform 0.08s ease, filter 0.1s ease;
 }
 
 .key-btn:active {
   transform: scale(0.93);
-  filter: brightness(0.93);
+  filter: brightness(0.92);
 }
 
 .key-btn.op {
   background: var(--key-op-bg);
   color: var(--accent);
-  font-size: 21px;
+  font-size: 1.22rem;
   font-weight: 700;
 }
 
 .key-btn.fn {
   background: var(--key-op-bg);
   color: var(--text-secondary);
-  font-size: 15px;
+  font-size: 0.92rem;
   font-weight: 700;
 }
 
@@ -747,317 +1001,70 @@ body.is-macos-window .app-header {
 .key-btn.eq {
   background: var(--key-accent-bg);
   color: var(--key-accent-text);
-  font-size: 21px;
+  font-size: 1.22rem;
   font-weight: 700;
 }
 
-@media (min-width: 760px) {
+/* Side Dock Layout for iPhone Duo Unfolded (>= 620px) & Mac Desktop */
+@media (min-width: 620px) {
   .keypad-panel {
-    width: 310px;
+    width: 300px;
     border-top: none;
     border-left: 1px solid var(--border-subtle);
-    padding: 14px;
+    padding: 12px;
     display: flex;
     flex-direction: column;
     justify-content: flex-start;
   }
-  .keypad-panel.collapsed .keypad-grid {
-    display: grid;
+  .keypad-panel.collapsed .keypad-body-collapsible {
+    display: block;
   }
   .hide-on-wide {
     display: none !important;
   }
-  .key-btn {
-    height: 52px;
+}
+
+@media (min-width: 900px) {
+  .keypad-panel {
+    width: 332px;
+    padding: 14px;
   }
-}
-
-/* Modals (Currency Manager & Locked Rate Settings) */
-.modal-backdrop {
-  position: fixed;
-  inset: 0;
-  background: rgba(9, 13, 22, 0.55);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
-  z-index: 60;
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-}
-
-.modal-backdrop.hidden {
-  display: none !important;
-}
-
-@media (min-width: 600px) {
-  .modal-backdrop {
-    align-items: center;
-  }
-}
-
-.modal-sheet {
-  width: 100%;
-  max-width: 520px;
-  max-height: 86vh;
-  background: var(--bg-surface-solid);
-  border-radius: 22px 22px 0 0;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  padding-bottom: var(--safe-bottom);
-  box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.25);
-}
-
-@media (min-width: 600px) {
-  .modal-sheet {
-    border-radius: 20px;
-    max-height: 80vh;
-    padding-bottom: 0;
-  }
-}
-
-.modal-header {
-  padding: 15px 18px;
-  border-bottom: 1px solid var(--border-subtle);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.modal-title {
-  font-size: 16px;
-  font-weight: 700;
-}
-
-.modal-close {
-  border: none;
-  background: var(--bg-app);
-  color: var(--text-secondary);
-  width: 30px;
-  height: 30px;
-  border-radius: 50%;
-  font-size: 16px;
-  cursor: pointer;
-}
-
-.modal-search-bar {
-  padding: 10px 16px;
-  border-bottom: 1px solid var(--border-subtle);
-}
-
-.search-input, .form-input, .form-select {
-  width: 100%;
-  padding: 10px 12px;
-  border-radius: 11px;
-  border: 1.5px solid var(--border-subtle);
-  background: var(--bg-app);
-  color: var(--text-primary);
-  font-size: 14px;
-  outline: none;
-  user-select: text;
-  -webkit-user-select: text;
-}
-
-.search-input:focus, .form-input:focus, .form-select:focus {
-  border-color: var(--accent);
-}
-
-.modal-body {
-  flex: 1;
-  overflow-y: auto;
-  -webkit-overflow-scrolling: touch;
-  padding: 12px 16px 20px;
-}
-
-.catalog-region-title {
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--text-muted);
-  margin: 12px 2px 6px;
-}
-
-.catalog-region-title:first-child {
-  margin-top: 2px;
-}
-
-.catalog-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 9px 11px;
-  border-radius: 11px;
-  border: 1px solid var(--border-subtle);
-  margin-bottom: 6px;
-  background: var(--bg-surface-solid);
-}
-
-.catalog-item-left {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.catalog-item-actions {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-}
-
-.small-btn {
-  border: 1px solid var(--border-subtle);
-  background: var(--bg-app);
-  color: var(--text-primary);
-  padding: 5px 10px;
-  border-radius: 8px;
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.small-btn.primary {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #fff;
-}
-
-.small-btn.danger {
-  color: var(--red);
-}
-
-/* Lock Rate Form */
-.form-group {
-  margin-bottom: 14px;
-}
-
-.form-label {
-  display: block;
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--text-secondary);
-  margin-bottom: 6px;
-}
-
-.form-hint {
-  font-size: 12px;
-  color: var(--text-muted);
-  margin-top: 6px;
-  line-height: 1.5;
-}
-
-.modal-footer-btns {
-  display: flex;
-  gap: 10px;
-  margin-top: 16px;
-}
-
-.modal-footer-btns button {
-  flex: 1;
-  padding: 11px;
-  border-radius: 11px;
-  font-size: 14px;
-  font-weight: 700;
-  cursor: pointer;
-  border: 1px solid var(--border-subtle);
-}
-
-.btn-save {
-  background: var(--accent);
-  color: #fff;
-  border-color: var(--accent) !important;
-}
-
-.btn-reset {
-  background: var(--bg-app);
-  color: var(--red);
-}
-
-/* Toast Notification */
-.toast {
-  position: fixed;
-  top: calc(var(--safe-top) + 16px);
-  left: 50%;
-  transform: translateX(-50%) translateY(-20px);
-  background: rgba(15, 23, 42, 0.92);
-  color: #fff;
-  padding: 9px 16px;
-  border-radius: 999px;
-  font-size: 13px;
-  font-weight: 600;
-  z-index: 100;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.18s ease, transform 0.18s ease;
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
-  white-space: nowrap;
-}
-
-[data-theme="dark"] .toast {
-  background: rgba(248, 250, 252, 0.95);
-  color: #0f172a;
-}
-
-.toast.show {
-  opacity: 1;
-  transform: translateX(-50%) translateY(0);
 }
 
 /* ==========================================================================
-   Tab 2: KOL / KOC Deal-Desk ROI Calculator & Cloud OTA Hot-Update Center
+   Tab 2: KOL / KOC Deal-Desk ROI Calculator (Zero Grid Blowout Guaranteed!)
    ========================================================================== */
-
-.nav-segment {
-  display: flex;
-  background: var(--bg-app);
-  padding: 3px;
-  border-radius: 11px;
-  border: 1px solid var(--border-subtle);
-  margin-top: 9px;
-}
-
-.nav-seg-btn {
-  flex: 1;
-  border: none;
-  background: transparent;
-  color: var(--text-secondary);
-  font-size: 13.5px;
-  font-weight: 700;
-  padding: 7px 10px;
-  border-radius: 8px;
-  cursor: pointer;
-  touch-action: manipulation;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  transition: all 0.16s ease;
-}
-
-.nav-seg-btn.active {
-  background: var(--bg-surface-solid);
-  color: var(--accent);
-  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
-}
-
-.view-hidden {
-  display: none !important;
-}
 
 .deal-workspace {
   flex: 1;
+  min-height: 0;
+  min-width: 0;
   overflow-y: auto;
+  overflow-x: hidden;
   -webkit-overflow-scrolling: touch;
-  padding: 12px 14px calc(var(--safe-bottom) + 28px);
+  padding: 10px 12px calc(var(--safe-bottom) + 28px);
 }
 
 .deal-grid-layout {
   display: grid;
-  grid-template-columns: 1fr;
-  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 11px;
+  min-width: 0;
 }
 
-@media (min-width: 780px) {
+.deal-left-col {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  min-width: 0;
+}
+
+@media (min-width: 820px) {
+  .deal-workspace {
+    padding: 14px 16px 28px;
+  }
   .deal-grid-layout {
-    grid-template-columns: 1.05fr 0.95fr;
+    grid-template-columns: minmax(0, 1.04fr) minmax(0, 0.96fr);
     align-items: start;
     gap: 14px;
   }
@@ -1066,40 +1073,42 @@ body.is-macos-window .app-header {
 .deal-card {
   background: var(--bg-surface-solid);
   border: 1px solid var(--border-subtle);
-  border-radius: 15px;
-  padding: 13px 14px;
+  border-radius: 14px;
+  padding: 12px 13px;
   box-shadow: var(--shadow-card);
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
 }
 
 .deal-card-header {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 8px;
-  margin-bottom: 10px;
+  margin-bottom: 9px;
+  min-width: 0;
 }
 
 .deal-card-title {
-  font-size: 13.5px;
+  font-size: 0.86rem;
   font-weight: 700;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
 }
 
 .sync-badge-btn {
   border: 1px solid rgba(37, 99, 235, 0.3);
   background: var(--accent-soft);
   color: var(--accent);
-  font-size: 11.5px;
+  font-size: 0.72rem;
   font-weight: 700;
-  padding: 4px 10px;
+  padding: 4px 9px;
   border-radius: 999px;
   cursor: pointer;
-  touch-action: manipulation;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .sync-badge-btn.cloud-admin {
@@ -1108,29 +1117,28 @@ body.is-macos-window .app-header {
   border: none;
 }
 
-/* Unlock Card when Team Key not set yet */
 .unlock-banner {
   background: linear-gradient(135deg, rgba(37, 99, 235, 0.1) 0%, rgba(6, 182, 212, 0.1) 100%);
   border: 1.5px dashed var(--accent);
-  border-radius: 13px;
-  padding: 12px;
+  border-radius: 12px;
+  padding: 10px 11px;
   margin-bottom: 10px;
 }
 
 .unlock-row {
   display: flex;
-  gap: 8px;
-  margin-top: 8px;
+  gap: 7px;
+  margin-top: 7px;
 }
 
-/* Selected SPU / SKU Box */
+/* Selected SPU Box — Wraps cleanly, NEVER overlaps or clips! */
 .selected-spu-box {
   background: var(--bg-app);
   border: 1.5px solid var(--border-subtle);
-  border-radius: 12px;
-  padding: 10px 12px;
+  border-radius: 11px;
+  padding: 9px 11px;
   cursor: pointer;
-  transition: border-color 0.15s ease;
+  min-width: 0;
 }
 
 .selected-spu-box:hover, .selected-spu-box:active {
@@ -1139,85 +1147,84 @@ body.is-macos-window .app-header {
 
 .spu-top-line {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 8px;
+  min-width: 0;
 }
 
 .spu-title-text {
-  font-size: 14.5px;
+  font-size: 0.88rem;
   font-weight: 700;
-  line-height: 1.3;
+  line-height: 1.35;
+  min-width: 0;
+  flex: 1;
+  word-break: break-word;
 }
 
 .spu-pick-btn {
-  font-size: 11.5px;
+  font-size: 0.72rem;
   font-weight: 700;
   color: var(--accent);
   background: var(--accent-soft);
-  padding: 4px 9px;
+  padding: 4px 8px;
   border-radius: 7px;
   white-space: nowrap;
   flex-shrink: 0;
 }
 
 .spu-sub-line {
-  font-size: 11.5px;
+  font-size: 0.72rem;
   color: var(--text-secondary);
   margin-top: 4px;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
+  line-height: 1.35;
+  word-break: break-word;
 }
 
-/* Form Fields inside Deal Desk */
 .deal-row-2 {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 9px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
   margin-top: 9px;
 }
 
 .deal-row-3 {
   display: grid;
-  grid-template-columns: 1fr 1fr 1fr;
-  gap: 8px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
   margin-top: 9px;
 }
 
 .field-box {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 3px;
   min-width: 0;
 }
 
 .field-label {
-  font-size: 11.5px;
+  font-size: 0.71rem;
   font-weight: 600;
   color: var(--text-secondary);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 4px;
-}
-
-.field-input-wrap {
-  position: relative;
-  display: flex;
-  align-items: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .deal-input, .deal-select {
   width: 100%;
-  height: 39px;
-  padding: 0 10px;
-  border-radius: 10px;
+  min-width: 0;
+  height: 2.3rem;
+  padding: 0 9px;
+  border-radius: 9px;
   border: 1.5px solid var(--border-subtle);
   background: var(--bg-app);
   color: var(--text-primary);
-  font-size: 14.5px;
+  font-size: 0.88rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   outline: none;
@@ -1231,10 +1238,11 @@ body.is-macos-window .app-header {
 }
 
 .field-helper {
-  font-size: 11px;
+  font-size: 0.68rem;
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
-  min-height: 15px;
+  line-height: 1.3;
+  word-break: break-word;
 }
 
 .field-helper.highlight {
@@ -1245,10 +1253,12 @@ body.is-macos-window .app-header {
 .channel-preset-scroll {
   display: flex;
   gap: 6px;
+  width: 100%;
+  max-width: 100%;
   overflow-x: auto;
   scrollbar-width: none;
   padding-bottom: 3px;
-  margin-bottom: 6px;
+  margin-bottom: 4px;
 }
 
 .channel-preset-scroll::-webkit-scrollbar {
@@ -1259,13 +1269,13 @@ body.is-macos-window .app-header {
   border: 1px solid var(--border-subtle);
   background: var(--bg-app);
   color: var(--text-secondary);
-  padding: 5px 10px;
+  padding: 4.5px 9px;
   border-radius: 999px;
-  font-size: 12px;
+  font-size: 0.74rem;
   font-weight: 600;
   white-space: nowrap;
+  flex-shrink: 0;
   cursor: pointer;
-  touch-action: manipulation;
 }
 
 .ch-chip.active {
@@ -1277,6 +1287,7 @@ body.is-macos-window .app-header {
 .inline-fee-group {
   display: flex;
   gap: 6px;
+  min-width: 0;
 }
 
 .inline-fee-group .deal-input {
@@ -1284,16 +1295,15 @@ body.is-macos-window .app-header {
 }
 
 .inline-fee-group .deal-select {
-  width: 96px;
+  width: 104px;
   flex-shrink: 0;
-  font-size: 12.5px;
+  font-size: 0.76rem;
 }
 
-/* Traffic-Light Verdict & Result Cards */
 .verdict-banner {
-  border-radius: 14px;
-  padding: 12px 14px;
-  margin-bottom: 11px;
+  border-radius: 12px;
+  padding: 11px 12px;
+  margin-bottom: 10px;
   border: 1.5px solid var(--border-subtle);
 }
 
@@ -1312,66 +1322,63 @@ body.is-macos-window .app-header {
   border-color: rgba(239, 68, 68, 0.45);
 }
 
-.verdict-banner.pending {
-  background: var(--bg-app);
-}
-
 .verdict-title {
-  font-size: 14.5px;
+  font-size: 0.88rem;
   font-weight: 800;
-  margin-bottom: 4px;
+  margin-bottom: 3px;
 }
 
 .verdict-advice {
-  font-size: 12px;
+  font-size: 0.74rem;
   line-height: 1.48;
-  color: var(--text-primary);
-  opacity: 0.92;
+  word-break: break-word;
 }
 
 .kpi-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 9px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
 }
 
 .kpi-box {
   background: var(--bg-app);
   border: 1px solid var(--border-subtle);
-  border-radius: 12px;
-  padding: 10px 11px;
+  border-radius: 11px;
+  padding: 9px 10px;
+  min-width: 0;
 }
 
 .kpi-label {
-  font-size: 11px;
+  font-size: 0.68rem;
   font-weight: 600;
   color: var(--text-secondary);
 }
 
 .kpi-main {
-  font-size: 18px;
+  font-size: 1.08rem;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
-  margin-top: 3px;
-  letter-spacing: -0.3px;
+  margin-top: 2px;
+  word-break: break-all;
 }
 
 .kpi-main.pos { color: var(--green); }
 .kpi-main.neg { color: var(--red); }
 
 .kpi-sub {
-  font-size: 11px;
+  font-size: 0.67rem;
   color: var(--text-muted);
   margin-top: 3px;
   font-variant-numeric: tabular-nums;
   line-height: 1.35;
+  word-break: break-word;
 }
 
 .deal-breakdown {
-  margin-top: 11px;
-  padding-top: 10px;
+  margin-top: 10px;
+  padding-top: 9px;
   border-top: 1px dashed var(--border-subtle);
-  font-size: 12px;
+  font-size: 0.73rem;
   display: flex;
   flex-direction: column;
   gap: 5px;
@@ -1380,67 +1387,180 @@ body.is-macos-window .app-header {
 .bd-line {
   display: flex;
   justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
 }
 
 .bd-line strong {
   color: var(--text-primary);
+  text-align: right;
+  flex-shrink: 0;
 }
 
 .deal-action-bar {
   display: flex;
   gap: 8px;
-  margin-top: 12px;
+  margin-top: 11px;
 }
 
 .deal-primary-btn {
   flex: 1;
-  height: 41px;
+  min-height: 2.45rem;
+  padding: 8px 12px;
   border: none;
-  border-radius: 11px;
+  border-radius: 10px;
   background: var(--accent);
   color: #fff;
-  font-size: 13.5px;
+  font-size: 0.82rem;
   font-weight: 700;
   cursor: pointer;
-  touch-action: manipulation;
 }
 
-.deal-primary-btn:active {
-  transform: scale(0.98);
-}
+/* ==========================================================================
+   Modals (SPU Selector, Device & Scale Setup, Currency Manager, Cloud Sync)
+   — Safe Dynamic Viewport Height so iOS Keyboard NEVER Occludes Content!
+   ========================================================================== */
 
-/* SPU Picker & Update Center Modals */
-.cat-filter-bar {
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(9, 13, 22, 0.58);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  z-index: 70;
   display: flex;
-  gap: 6px;
-  overflow-x: auto;
-  padding: 8px 16px;
-  border-bottom: 1px solid var(--border-subtle);
-  scrollbar-width: none;
+  align-items: flex-end;
+  justify-content: center;
+  padding-top: calc(var(--safe-top) + 14px);
 }
 
-.cat-filter-bar::-webkit-scrollbar { display: none; }
+@media (min-width: 620px) {
+  .modal-backdrop {
+    align-items: center;
+    padding: 20px;
+  }
+}
 
-.spu-item-card {
-  border: 1px solid var(--border-subtle);
-  border-radius: 12px;
-  padding: 10px 12px;
-  margin-bottom: 8px;
+.modal-sheet {
+  width: 100%;
+  max-width: 560px;
+  max-height: calc(100dvh - var(--safe-top) - 22px);
   background: var(--bg-surface-solid);
+  border-radius: 20px 20px 0 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding-bottom: var(--safe-bottom);
+  box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.28);
 }
 
-.spu-item-head {
+@media (min-width: 620px) {
+  .modal-sheet {
+    border-radius: 18px;
+    max-height: min(82dvh, 720px);
+    padding-bottom: 0;
+  }
+}
+
+.modal-header {
+  padding: 13px 16px;
+  border-bottom: 1px solid var(--border-subtle);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  flex-shrink: 0;
+}
+
+.modal-title {
+  font-size: 0.96rem;
+  font-weight: 700;
+}
+
+.modal-close {
+  border: none;
+  background: var(--bg-app);
+  color: var(--text-secondary);
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  font-size: 14px;
   cursor: pointer;
+  flex-shrink: 0;
+}
+
+.modal-search-bar {
+  padding: 9px 14px;
+  border-bottom: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+}
+
+.search-input, .form-input, .form-select {
+  width: 100%;
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 1.5px solid var(--border-subtle);
+  background: var(--bg-app);
+  color: var(--text-primary);
+  font-size: 0.86rem;
+  outline: none;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.search-input:focus, .form-input:focus, .form-select:focus {
+  border-color: var(--accent);
+}
+
+.cat-filter-bar {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--border-subtle);
+  scrollbar-width: none;
+  flex-shrink: 0;
+}
+
+.cat-filter-bar::-webkit-scrollbar {
+  display: none;
+}
+
+.modal-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 11px 14px 24px;
+}
+
+/* SPU & SKU Items inside Modal (Clean Wrapping, Zero Occlusion!) */
+.spu-item-card {
+  border: 1px solid var(--border-subtle);
+  border-radius: 11px;
+  padding: 10px 11px;
+  margin-bottom: 8px;
+  background: var(--bg-surface-solid);
+}
+
+.spu-item-card.expanded {
+  border-color: var(--accent);
+  box-shadow: 0 4px 14px rgba(37, 99, 235, 0.12);
+}
+
+.spu-item-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  cursor: pointer;
+  min-width: 0;
 }
 
 .spu-price-tag {
-  font-size: 14px;
+  font-size: 0.88rem;
   font-weight: 800;
   color: var(--accent);
   font-variant-numeric: tabular-nums;
@@ -1448,12 +1568,12 @@ body.is-macos-window .app-header {
 }
 
 .sku-sublist {
-  margin-top: 8px;
-  padding-top: 8px;
+  margin-top: 9px;
+  padding-top: 9px;
   border-top: 1px dashed var(--border-subtle);
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 6px;
 }
 
 .sku-row-btn {
@@ -1461,33 +1581,171 @@ body.is-macos-window .app-header {
   background: var(--bg-app);
   color: var(--text-primary);
   border-radius: 9px;
-  padding: 7px 10px;
+  padding: 8px 10px;
   text-align: left;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 10px;
   cursor: pointer;
-  font-size: 12px;
+  font-size: 0.76rem;
+  width: 100%;
+}
+
+.sku-row-title {
+  flex: 1;
+  min-width: 0;
+  white-space: normal;
+  word-break: break-word;
+  line-height: 1.38;
 }
 
 .sku-row-btn:hover, .sku-row-btn:active {
   border-color: var(--accent);
 }
 
+/* Device Model & Display Scale Selector Cards */
+.device-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 7px;
+  margin-bottom: 14px;
+}
+
+.device-option {
+  border: 1.5px solid var(--border-subtle);
+  background: var(--bg-app);
+  border-radius: 11px;
+  padding: 9px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.device-option.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.scale-pills {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.scale-pill {
+  border: 1.5px solid var(--border-subtle);
+  background: var(--bg-app);
+  color: var(--text-primary);
+  padding: 8px 4px;
+  border-radius: 9px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  text-align: center;
+  cursor: pointer;
+}
+
+.scale-pill.active {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+}
+
+/* Catalog Manager & Forms */
+.catalog-region-title {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  margin: 10px 2px 6px;
+}
+
+.catalog-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle);
+  margin-bottom: 6px;
+  background: var(--bg-surface-solid);
+}
+
+.catalog-item-left {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.catalog-item-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.small-btn {
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-app);
+  color: var(--text-primary);
+  padding: 5px 10px;
+  border-radius: 8px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.small-btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.small-btn.danger {
+  color: var(--red);
+}
+
+.form-group { margin-bottom: 12px; }
+.form-label { display: block; font-size: 0.76rem; font-weight: 600; color: var(--text-secondary); margin-bottom: 5px; }
+.form-hint { font-size: 0.73rem; color: var(--text-muted); margin-top: 5px; line-height: 1.48; }
+
+.modal-footer-btns {
+  display: flex;
+  gap: 9px;
+  margin-top: 14px;
+}
+
+.modal-footer-btns button {
+  flex: 1;
+  padding: 10px;
+  border-radius: 10px;
+  font-size: 0.84rem;
+  font-weight: 700;
+  cursor: pointer;
+  border: 1px solid var(--border-subtle);
+}
+
+.btn-save { background: var(--accent); color: #fff; border-color: var(--accent) !important; }
+.btn-reset { background: var(--bg-app); color: var(--red); }
+
 .update-tabs {
   display: flex;
   border-bottom: 1px solid var(--border-subtle);
-  padding: 0 12px;
+  padding: 0 10px;
   gap: 4px;
+  flex-shrink: 0;
 }
 
 .update-tab-btn {
   border: none;
   background: transparent;
   color: var(--text-secondary);
-  padding: 10px 12px;
-  font-size: 13px;
+  padding: 9px 10px;
+  font-size: 0.78rem;
   font-weight: 700;
   border-bottom: 2.5px solid transparent;
   cursor: pointer;
@@ -1500,11 +1758,92 @@ body.is-macos-window .app-header {
 
 .info-callout {
   background: var(--bg-app);
-  border-radius: 11px;
-  padding: 11px 12px;
-  font-size: 12px;
-  line-height: 1.55;
+  border-radius: 10px;
+  padding: 10px 11px;
+  font-size: 0.74rem;
+  line-height: 1.52;
   color: var(--text-secondary);
   border: 1px solid var(--border-subtle);
-  margin-bottom: 12px;
+  margin-bottom: 11px;
+}
+
+/* Non-Occluding Floating Toast (With Optional Undo Button!) */
+.toast {
+  position: fixed;
+  bottom: calc(var(--safe-bottom) + 18px);
+  left: 50%;
+  transform: translateX(-50%) translateY(24px);
+  background: rgba(15, 23, 42, 0.94);
+  color: #fff;
+  padding: 8px 14px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  z-index: 110;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.18s ease, transform 0.18s ease;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+  max-width: calc(100vw - 28px);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+[data-theme="dark"] .toast {
+  background: rgba(248, 250, 252, 0.96);
+  color: #0f172a;
+}
+
+.toast.show {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateX(-50%) translateY(0);
+}
+
+.toast-undo-btn {
+  border: none;
+  background: var(--accent);
+  color: #fff;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+/* Vertical Rhythm Optimization for Short/Browser-Bar Viewports (<= 830px tall, e.g. Safari with toolbar or MenuBar Popover) */
+@media (max-height: 830px) and (max-width: 619px) {
+  :root {
+    --key-h: 37px;
+    --card-py: 7.5px;
+  }
+  .app-header {
+    padding-top: calc(var(--safe-top) + 5px);
+    padding-bottom: 6px;
+  }
+  .nav-segment {
+    margin-top: 5px;
+  }
+  .header-sub {
+    margin-top: 5px;
+  }
+  .calc-screen {
+    padding: 6px 10px;
+    margin-bottom: 5px;
+  }
+  .calc-screen-val {
+    font-size: 1.26rem;
+  }
+  .keypad-bar {
+    margin-bottom: 5px;
+  }
+  .keypad-grid {
+    gap: 5px;
+  }
+  .keypad-panel {
+    padding-top: 6px;
+    padding-bottom: calc(var(--safe-bottom) + 6px);
+  }
 }

@@ -1,5 +1,5 @@
 // Service Worker for Offline App Shell + Live Network FX & Cloud OTA Encrypted Catalog Passthrough
-const CACHE_NAME = "swiftfx-shell-v2.0";
+const CACHE_NAME = "swiftfx-shell-v2.2";
 const SHELL_ASSETS = [
   "./",
   "./index.html",

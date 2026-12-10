@@ -504,15 +504,14 @@
       pmSeries = Array.isArray(existingCatalog.pmSeries) ? existingCatalog.pmSeries.slice() : [];
       const oldSpus = existingCatalog.spuList || [];
       for (const row of existingCatalog.skus) {
-        const [sku, name, sIdx, price, sales] = row;
+        const [sku, name, sIdx, price] = row;
         const serObj = oldSpus[sIdx];
         skuMap.set(sku, {
           sku,
           name,
           series: serObj ? serObj.name : "默认系列",
           price: price > 0 ? Number(price) : null,
-          cat: serObj ? serObj.cat : inferProductCategory(name, ""),
-          sales: sales || 0
+          cat: serObj ? serObj.cat : inferProductCategory(name, "")
         });
       }
     } else if (existingCatalog && Array.isArray(existingCatalog.pmSeries) && mergeMode === "merge") {
@@ -557,8 +556,7 @@
         name: displayName,
         series: seriesName,
         price: validPrice !== null ? validPrice : (prev ? prev.price : null),
-        cat,
-        sales: prev ? prev.sales : 0
+        cat
       });
     }
 
@@ -580,18 +578,12 @@
       groups.get(ser).push(it);
     }
 
-    const sortedSeries = Array.from(groups.entries()).sort((a, b) => {
-      const salesA = a[1].reduce((s, x) => s + (x.sales || 0), 0);
-      const salesB = b[1].reduce((s, x) => s + (x.sales || 0), 0);
-      if (salesB !== salesA) return salesB - salesA;
-      return b[1].length - a[1].length;
-    });
+    const sortedSeries = Array.from(groups.entries()).sort((a, b) => b[1].length - a[1].length);
 
     const spuList = [];
     const skus = [];
 
     sortedSeries.forEach(([serName, list], idx) => {
-      list.sort((a, b) => (b.sales || 0) - (a.sales || 0));
       const priced = list.map((x) => x.price).filter((p) => p !== null && p > 0).sort((a, b) => a - b);
       const minP = priced.length ? priced[0] : null;
       const maxP = priced.length ? priced[priced.length - 1] : null;
@@ -607,12 +599,11 @@
         maxP,
         medP,
         repSku: rep.sku,
-        repPrice: rep.price,
-        sales: list.reduce((s, x) => s + (x.sales || 0), 0)
+        repPrice: rep.price
       });
 
       for (const x of list) {
-        skus.push([x.sku, x.name, idx, x.price, x.sales || 0]);
+        skus.push([x.sku, x.name, idx, x.price]);
       }
     });
 
@@ -784,15 +775,42 @@
         reject(new Error("IndexedDB unavailable"));
         return;
       }
-      const req = indexedDB.open(DB_NAME, 1);
-      req.onupgradeneeded = () => {
-        const db = req.result;
-        if (!db.objectStoreNames.contains(STORE_NAME)) {
-          db.createObjectStore(STORE_NAME);
+      let settled = false;
+      const timer = setTimeout(() => {
+        if (!settled) {
+          settled = true;
+          reject(new Error("IndexedDB timeout"));
         }
-      };
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error);
+      }, 1200);
+      try {
+        const req = indexedDB.open(DB_NAME, 1);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains(STORE_NAME)) {
+            db.createObjectStore(STORE_NAME);
+          }
+        };
+        req.onsuccess = () => {
+          if (!settled) {
+            settled = true;
+            clearTimeout(timer);
+            resolve(req.result);
+          }
+        };
+        req.onerror = () => {
+          if (!settled) {
+            settled = true;
+            clearTimeout(timer);
+            reject(req.error);
+          }
+        };
+      } catch (err) {
+        if (!settled) {
+          settled = true;
+          clearTimeout(timer);
+          reject(err);
+        }
+      }
     });
   }
 
