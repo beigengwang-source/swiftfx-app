@@ -9,15 +9,17 @@
 
 (function (root, factory) {
   if (typeof module === "object" && module.exports) {
-    module.exports = factory();
+    let globalReg = null;
+    try { globalReg = require("./global-countries.js"); } catch (_) {}
+    module.exports = factory(globalReg);
   } else {
-    root.FXValueChainEngine = factory();
+    root.FXValueChainEngine = factory(root.FXGlobalCountries || null);
   }
-})(typeof self !== "undefined" ? self : this, function () {
+})(typeof self !== "undefined" ? self : this, function (globalReg) {
   "use strict";
 
-  // 12 Major Overseas Markets (3x4 / 4x3 No-Swipe Grid; Local currency can also be overridden to any of 42 currencies)
-  const VC_COUNTRIES = [
+  // Fallback 12 Markets (automatically expanded to all 45 countries across 5 continents via FXGlobalCountries!)
+  const FALLBACK_VC_COUNTRIES = [
     {
       code: "VN",
       name: "越南",
@@ -187,6 +189,16 @@
       fulfillLocal: { case: 4.25, film: 3.95, powerbank: 5.35, charger: 4.75, fan: 6.45 }
     }
   ];
+
+  const VC_COUNTRIES =
+    globalReg && Array.isArray(globalReg.GLOBAL_COUNTRIES) && globalReg.GLOBAL_COUNTRIES.length > 0
+      ? globalReg.GLOBAL_COUNTRIES
+      : FALLBACK_VC_COUNTRIES;
+
+  const VC_CONTINENTS =
+    globalReg && Array.isArray(globalReg.GLOBAL_CONTINENTS)
+      ? globalReg.GLOBAL_CONTINENTS
+      : [];
 
   // 5 Core Consumer Hardware Categories
   const VC_CATEGORIES = [
@@ -1667,6 +1679,7 @@
   }
 
   return {
+    VC_CONTINENTS,
     VC_COUNTRIES,
     VC_CATEGORIES,
     VC_ONLINE_PLATFORMS,

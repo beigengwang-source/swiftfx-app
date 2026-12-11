@@ -312,13 +312,20 @@
     }
   }
 
-  // Theme Management
+  // Theme Management (Dynamically syncs iOS <meta name="theme-color"> & top safe-area background so Dynamic Island top edge is 100% pure crisp HD with zero iOS status-bar blur!)
   function applyTheme() {
     let resolved = state.theme;
     if (resolved === "auto") {
       resolved = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
     }
     document.documentElement.setAttribute("data-theme", resolved);
+    const headerPureColor = resolved === "dark" ? "#0b1120" : "#ffffff";
+    document.documentElement.style.backgroundColor = headerPureColor;
+    const metas = document.querySelectorAll('meta[name="theme-color"]');
+    metas.forEach((m) => {
+      m.removeAttribute("media");
+      m.setAttribute("content", headerPureColor);
+    });
     const iconMap = { auto: "🌓", light: "☀️", dark: "🌙" };
     if (els.themeBtn) {
       els.themeBtn.textContent = iconMap[state.theme] || "🌓";
@@ -1718,7 +1725,12 @@
     }, 5 * 60 * 1000);
 
     if ("serviceWorker" in navigator && /^https?:$/i.test(window.location.protocol)) {
-      navigator.serviceWorker.register("./sw.js").catch(() => {});
+      navigator.serviceWorker
+        .register("./sw.js?v=3.1", { updateViaCache: "none" })
+        .then((reg) => {
+          reg.update().catch(() => {});
+        })
+        .catch(() => {});
     }
   }
 

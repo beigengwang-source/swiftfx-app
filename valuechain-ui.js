@@ -25,6 +25,12 @@
   } = window.FXEngine;
 
   const {
+    GLOBAL_CONTINENTS,
+    getGlobalCountry,
+    getCountriesByContinent
+  } = window.FXGlobalCountries;
+
+  const {
     VC_COUNTRIES,
     VC_CATEGORIES,
     VC_ONLINE_PLATFORMS,
@@ -40,6 +46,7 @@
   } = window.FXValueChainEngine;
 
   const vcState = {
+    continentId: "asia",
     countryCode: "VN",
     localCurrency: "VND",
     thirdCurrency: "USD",
@@ -122,7 +129,8 @@
     vEls.vcSaveTplBtn = document.getElementById("vcSaveTplBtn");
     vEls.vcResetTplBtn = document.getElementById("vcResetTplBtn");
 
-    vEls.vcCountryGrid = document.getElementById("vcCountryGrid");
+    vEls.vcContinentSelect = document.getElementById("vcContinentSelect");
+    vEls.vcCountrySelect = document.getElementById("vcCountrySelect");
     vEls.vcLocalCurrencySelect = document.getElementById("vcLocalCurrencySelect");
     vEls.vcRatePill = document.getElementById("vcRatePill");
 
@@ -286,6 +294,10 @@
       const saved = JSON.parse(localStorage.getItem(VC_STORAGE_KEYS.STATE) || "null");
       if (saved && typeof saved === "object") {
         Object.assign(vcState, saved);
+        if (vcState.countryCode) {
+          const cObj = getGlobalCountry(vcState.countryCode);
+          if (cObj) vcState.continentId = cObj.continent;
+        }
         if (!vcState.openInputModules || typeof vcState.openInputModules !== "object") {
           vcState.openInputModules = { tax: false, platform: false, logistics: false, marketing: false };
         }
@@ -323,6 +335,8 @@
     const newCnyToLoc = convertCurrency(1, "CNY", newCurrency, rates);
     const newMeta = CURRENCY_MAP[newCurrency] || { decimals: 2 };
 
+    const cObj = getCountryByCode(countryCode);
+    vcState.continentId = cObj.continent || vcState.continentId;
     vcState.countryCode = countryCode;
     vcState.localCurrency = newCurrency;
     vcState.bizType = bizType;
@@ -498,11 +512,18 @@
       vEls.vcTemplateBadge.className = `vc-tpl-badge ${hasCustom ? "saved" : ""}`;
     }
 
-    // Country 12-button grid (No horizontal swipe)
-    vEls.vcCountryGrid.innerHTML = VC_COUNTRIES.map((c) => {
-      const act = c.code === vcState.countryCode;
-      return `<button class="country-grid-btn ${act ? "active" : ""}" data-vc-country="${c.code}" type="button">${c.flag} ${c.name}</button>`;
-    }).join("");
+    // 2-Step Continent -> Country Dropdowns (Global 5 Continents × 45 Countries!)
+    if (vEls.vcContinentSelect) {
+      vEls.vcContinentSelect.innerHTML = GLOBAL_CONTINENTS.map(
+        (ct) => `<option value="${ct.id}" ${ct.id === vcState.continentId ? "selected" : ""}>${ct.label}</option>`
+      ).join("");
+    }
+    if (vEls.vcCountrySelect && window.FXDealBridge) {
+      vEls.vcCountrySelect.innerHTML = window.FXDealBridge.buildGroupedCountryOptionsHtml(
+        vcState.continentId,
+        vcState.countryCode
+      );
+    }
 
     // Local currency dropdown + live FX rate pill
     vEls.vcLocalCurrencySelect.innerHTML = CURRENCY_CATALOG.filter((c) => c.code !== "CNY")
@@ -1055,17 +1076,36 @@
   // =========================================================================
 
   function bindVcEvents() {
-    vEls.vcCountryGrid.addEventListener("click", (e) => {
-      const btn = e.target.closest("[data-vc-country]");
-      if (!btn) return;
-      const newCode = btn.getAttribute("data-vc-country");
-      const cObj = getCountryByCode(newCode);
-      if (vcState.bizType === "online") {
-        vcState.onlinePlatformId = cObj.defaultOnlinePlatform || vcState.onlinePlatformId;
-      }
-      applyPresetOrSavedTemplate(newCode, vcState.bizType, getActiveChannelId(), vcState.categoryId, false);
-      renderVcAll();
-    });
+    if (vEls.vcContinentSelect) {
+      vEls.vcContinentSelect.addEventListener("change", (e) => {
+        const nextCont = e.target.value;
+        vcState.continentId = nextCont;
+        const list = getCountriesByContinent(nextCont);
+        if (list.length > 0) {
+          const newCode = list[0].code;
+          const cObj = getCountryByCode(newCode);
+          if (vcState.bizType === "online") {
+            vcState.onlinePlatformId = cObj.defaultOnlinePlatform || vcState.onlinePlatformId;
+          }
+          applyPresetOrSavedTemplate(newCode, vcState.bizType, getActiveChannelId(), vcState.categoryId, false);
+          renderVcAll();
+          if (window.FXDealBridge) window.FXDealBridge.syncCountryFromExternal(newCode);
+        }
+      });
+    }
+
+    if (vEls.vcCountrySelect) {
+      vEls.vcCountrySelect.addEventListener("change", (e) => {
+        const newCode = e.target.value;
+        const cObj = getCountryByCode(newCode);
+        if (vcState.bizType === "online") {
+          vcState.onlinePlatformId = cObj.defaultOnlinePlatform || vcState.onlinePlatformId;
+        }
+        applyPresetOrSavedTemplate(newCode, vcState.bizType, getActiveChannelId(), vcState.categoryId, false);
+        renderVcAll();
+        if (window.FXDealBridge) window.FXDealBridge.syncCountryFromExternal(newCode);
+      });
+    }
 
     vEls.vcLocalCurrencySelect.addEventListener("change", (e) => {
       const newCurr = e.target.value;
@@ -1343,6 +1383,19 @@
       window.FXDealBridge.onViewChanged((view) => {
         if (view === "vc" && isVcAllowed()) {
           renderVcAll();
+        }
+      });
+
+      window.FXDealBridge.onCountrySynced((newCode) => {
+        if (newCode && newCode !== vcState.countryCode) {
+          const cObj = getCountryByCode(newCode);
+          if (vcState.bizType === "online") {
+            vcState.onlinePlatformId = cObj.defaultOnlinePlatform || vcState.onlinePlatformId;
+          }
+          applyPresetOrSavedTemplate(newCode, vcState.bizType, getActiveChannelId(), vcState.categoryId, false);
+          if (isVcAllowed() && window.FXDealBridge.getActiveView() === "vc") {
+            renderVcAll();
+          }
         }
       });
     }

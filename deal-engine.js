@@ -3,19 +3,24 @@
 //           Smart Header CSV / Native XLSX / JSON Importer, Manual SPU Add, and AES-256-GCM Encrypted Sync Packs
 
 (function (root) {
+  const globalReg =
+    typeof module === "object" && module.exports
+      ? require("./global-countries.js")
+      : root.FXGlobalCountries;
+
   const COUNTRY_CHANNEL_PRESETS = [
-    { id: "vn_tk", label: "🇻🇳 越南 TikTok", countryCode: "VN", countryName: "越南", currency: "VND", platformFeePct: 22, returnCancelPct: 15 },
-    { id: "vn_sp", label: "🇻🇳 越南 Shopee", countryCode: "VN", countryName: "越南", currency: "VND", platformFeePct: 20, returnCancelPct: 12 },
-    { id: "my_sp", label: "🇲🇾 马来西亚", countryCode: "MY", countryName: "马来", currency: "MYR", platformFeePct: 18, returnCancelPct: 10 },
-    { id: "id_tk", label: "🇮🇩 印度尼西亚", countryCode: "ID", countryName: "印尼", currency: "IDR", platformFeePct: 21, returnCancelPct: 12 },
-    { id: "ph_sp", label: "🇵🇭 菲律宾", countryCode: "PH", countryName: "菲律宾", currency: "PHP", platformFeePct: 19, returnCancelPct: 12 },
-    { id: "sg_sp", label: "🇸🇬 新加坡", countryCode: "SG", countryName: "新加坡", currency: "SGD", platformFeePct: 16, returnCancelPct: 8 },
-    { id: "th_tk", label: "🇹🇭 泰国", countryCode: "TH", countryName: "泰国", currency: "THB", platformFeePct: 20, returnCancelPct: 11 },
-    { id: "in_amz", label: "🇮🇳 印度", countryCode: "IN", countryName: "印度", currency: "INR", platformFeePct: 24, returnCancelPct: 14 },
-    { id: "br_ml", label: "🇧🇷 巴西", countryCode: "BR", countryName: "巴西", currency: "BRL", platformFeePct: 32, returnCancelPct: 12 },
-    { id: "ru_oz", label: "🇷🇺 俄罗斯", countryCode: "RU", countryName: "俄罗斯", currency: "RUB", platformFeePct: 25, returnCancelPct: 12 },
-    { id: "gb_tk", label: "🇬🇧 英国", countryCode: "GB", countryName: "英国", currency: "GBP", platformFeePct: 23, returnCancelPct: 12 },
-    { id: "us_gen", label: "🌐 美元通用", countryCode: "US", countryName: "通用", currency: "USD", platformFeePct: 18, returnCancelPct: 10 }
+    { id: "vn_tk", label: "🇻🇳 越南 TikTok", countryCode: "VN", countryName: "越南", currency: "VND", platformFeePct: 22, returnCancelPct: 15, kolAdBoostPct: 10 },
+    { id: "vn_sp", label: "🇻🇳 越南 Shopee", countryCode: "VN", countryName: "越南", currency: "VND", platformFeePct: 20, returnCancelPct: 12, kolAdBoostPct: 8 },
+    { id: "my_sp", label: "🇲🇾 马来西亚", countryCode: "MY", countryName: "马来", currency: "MYR", platformFeePct: 18, returnCancelPct: 10, kolAdBoostPct: 9 },
+    { id: "id_tk", label: "🇮🇩 印度尼西亚", countryCode: "ID", countryName: "印尼", currency: "IDR", platformFeePct: 21, returnCancelPct: 12, kolAdBoostPct: 10 },
+    { id: "ph_sp", label: "🇵🇭 菲律宾", countryCode: "PH", countryName: "菲律宾", currency: "PHP", platformFeePct: 19, returnCancelPct: 12, kolAdBoostPct: 10 },
+    { id: "sg_sp", label: "🇸🇬 新加坡", countryCode: "SG", countryName: "新加坡", currency: "SGD", platformFeePct: 16, returnCancelPct: 8, kolAdBoostPct: 8 },
+    { id: "th_tk", label: "🇹🇭 泰国", countryCode: "TH", countryName: "泰国", currency: "THB", platformFeePct: 20, returnCancelPct: 11, kolAdBoostPct: 10 },
+    { id: "in_amz", label: "🇮🇳 印度", countryCode: "IN", countryName: "印度", currency: "INR", platformFeePct: 24, returnCancelPct: 14, kolAdBoostPct: 10 },
+    { id: "br_ml", label: "🇧🇷 巴西", countryCode: "BR", countryName: "巴西", currency: "BRL", platformFeePct: 32, returnCancelPct: 12, kolAdBoostPct: 10 },
+    { id: "ru_oz", label: "🇷🇺 俄罗斯", countryCode: "RU", countryName: "俄罗斯", currency: "RUB", platformFeePct: 25, returnCancelPct: 12, kolAdBoostPct: 10 },
+    { id: "gb_tk", label: "🇬🇧 英国", countryCode: "GB", countryName: "英国", currency: "GBP", platformFeePct: 23, returnCancelPct: 12, kolAdBoostPct: 12 },
+    { id: "us_gen", label: "🌐 美元通用", countryCode: "US", countryName: "美国", currency: "USD", platformFeePct: 18, returnCancelPct: 12, kolAdBoostPct: 15 }
   ];
 
   /**
@@ -73,24 +78,58 @@
     const sampleCostCny = sampleQty * costCny;
     const sampleCostLocal = sampleCostCny * cnyToLocal;
 
-    // Total upfront fixed investment (Flat fee + free samples)
-    const fixedInvestCny = flatFeeCny + sampleCostCny;
+    // Projected Deal Volume & Net GMV (needed first for bidirectional Ad-Boost % <-> Absolute Amount)
+    const netRetentionRatio = 1 - returnCancelPct / 100;
+    const estGrossOrders = Math.max(0, Number(params.estGrossOrders) || 0);
+    const estNetUnits = estGrossOrders * netRetentionRatio;
+
+    const estGrossGmvCny = estGrossOrders * priceCny;
+    const estGrossGmvLocal = estGrossGmvCny * cnyToLocal;
+
+    const estNetGmvCny = estNetUnits * priceCny;
+    const estNetGmvLocal = estNetGmvCny * cnyToLocal;
+
+    // KOL Video Ad-Boost / Spark Ads Traffic Budget (supports BOTH Rate % of Net GMV and Fixed Absolute Amount!)
+    const adBoostMode = params.adBoostMode === "amount" ? "amount" : "pct";
+    const adBoostCurrency = params.adBoostCurrency || targetCurrency;
+    let effectiveAdBoostPct = 0;
+    let adBoostCny = 0;
+    let adBoostLocal = 0;
+    let adBoostUnitCny = 0;
+
+    if (adBoostMode === "amount") {
+      const adBoostInput = Math.max(0, Number(params.adBoostAmount) || 0);
+      adBoostCny = fxEngine.convertCurrency(adBoostInput, adBoostCurrency, "CNY", effectiveUsdRates);
+      adBoostLocal = adBoostCny * cnyToLocal;
+      effectiveAdBoostPct = estNetGmvCny > 0 ? (adBoostCny / estNetGmvCny) * 100 : 0;
+      adBoostUnitCny = 0;
+    } else {
+      effectiveAdBoostPct = clamp(Number(params.adBoostPct) || 0, 0, 95);
+      adBoostUnitCny = priceCny * (effectiveAdBoostPct / 100);
+      adBoostCny = estNetUnits * adBoostUnitCny;
+      adBoostLocal = adBoostCny * cnyToLocal;
+    }
+    const adBoostUnitLocal = adBoostUnitCny * cnyToLocal;
+
+    // Total upfront fixed investment (Flat fee + free samples + fixed promised ad-boost if in 'amount' mode)
+    const fixedInvestCny = flatFeeCny + sampleCostCny + (adBoostMode === "amount" ? adBoostCny : 0);
     const fixedInvestLocal = fixedInvestCny * cnyToLocal;
 
-    // Per-Net-Completed-Unit Economics (before amortizing fixed flat fee)
+    // Per-Net-Completed-Unit Economics (before amortizing fixed upfront investment)
     const platFeeUnitCny = priceCny * (platformFeePct / 100) + shippingCny;
     const platFeeUnitLocal = platFeeUnitCny * cnyToLocal;
 
     const kolCommUnitCny = priceCny * (kolCommissionPct / 100);
     const kolCommUnitLocal = kolCommUnitCny * cnyToLocal;
 
-    const unitMarginCny = priceCny - platFeeUnitCny - kolCommUnitCny - costCny;
+    const unitMarginCny = priceCny - platFeeUnitCny - kolCommUnitCny - adBoostUnitCny - costCny;
     const unitMarginLocal = unitMarginCny * cnyToLocal;
     const unitMarginPct = priceCny > 0 ? (unitMarginCny / priceCny) * 100 : 0;
     const isUnitNegative = unitMarginCny <= 0;
 
     // Minimum unit break-even selling price (to achieve unitMargin = 0)
-    const keepRatio = 1 - (platformFeePct + kolCommissionPct) / 100;
+    const varPctOnPrice = platformFeePct + kolCommissionPct + (adBoostMode === "amount" ? 0 : effectiveAdBoostPct);
+    const keepRatio = 1 - varPctOnPrice / 100;
     const minBreakEvenPriceCny = keepRatio > 0.01 ? (costCny + shippingCny) / keepRatio : null;
     const minBreakEvenPriceLocal = minBreakEvenPriceCny !== null ? minBreakEvenPriceCny * cnyToLocal : null;
 
@@ -101,50 +140,42 @@
     let breakEvenNetGmvLocal = null;
     let breakEvenBookRoas = null;
 
-    const netRetentionRatio = 1 - returnCancelPct / 100;
-
     if (!isUnitNegative && netRetentionRatio > 0) {
       if (fixedInvestCny <= 1e-9) {
         breakEvenNetUnits = 0;
         breakEvenGrossUnits = 0;
         breakEvenNetGmvCny = 0;
         breakEvenNetGmvLocal = 0;
-        breakEvenBookRoas = kolCommissionPct > 0 ? 100 / kolCommissionPct : 0;
+        const varMktPct = kolCommissionPct + effectiveAdBoostPct;
+        breakEvenBookRoas = varMktPct > 0 ? 100 / varMktPct : 0;
       } else {
         breakEvenNetUnits = Math.ceil(fixedInvestCny / unitMarginCny);
         breakEvenGrossUnits = Math.ceil(breakEvenNetUnits / netRetentionRatio);
         breakEvenNetGmvCny = breakEvenNetUnits * priceCny;
         breakEvenNetGmvLocal = breakEvenNetGmvCny * cnyToLocal;
-        const beTotalKolSpendCny = fixedInvestCny + breakEvenNetUnits * kolCommUnitCny;
+        const beTotalKolSpendCny = fixedInvestCny + breakEvenNetUnits * (kolCommUnitCny + adBoostUnitCny);
         breakEvenBookRoas = beTotalKolSpendCny > 0 ? breakEvenNetGmvCny / beTotalKolSpendCny : null;
       }
     }
 
-    // Projected Deal Performance at Estimated Gross Order Volume
-    const estGrossOrders = Math.max(0, Number(params.estGrossOrders) || 0);
-    const estNetUnits = estGrossOrders * netRetentionRatio;
-
-    const estGrossGmvCny = estGrossOrders * priceCny;
-    const estGrossGmvLocal = estGrossGmvCny * cnyToLocal;
-
-    const estNetGmvCny = estNetUnits * priceCny;
-    const estNetGmvLocal = estNetGmvCny * cnyToLocal;
-
     const totalKolVariableCommCny = estNetUnits * kolCommUnitCny;
-    const totalKolSpendCny = fixedInvestCny + totalKolVariableCommCny;
+    const pureKolDirectCny = flatFeeCny + sampleCostCny + totalKolVariableCommCny;
+    const totalKolSpendCny = fixedInvestCny + estNetUnits * (kolCommUnitCny + adBoostUnitCny);
     const totalKolSpendLocal = totalKolSpendCny * cnyToLocal;
 
-    // Book Sales ROAS (Net Sales / Total KOL Cost) vs Net Contribution Profit
+    // Book Sales ROAS (Net Sales / Total KOL + Ad-Boost Spend) vs Net Contribution Profit
     const estBookRoas = totalKolSpendCny > 0 ? estNetGmvCny / totalKolSpendCny : null;
     const estGrossBookRoas = totalKolSpendCny > 0 ? estGrossGmvCny / totalKolSpendCny : null;
+    const pureKolRoas = pureKolDirectCny > 0 ? estNetGmvCny / pureKolDirectCny : null;
 
     const estNetProfitCny = estNetUnits * unitMarginCny - fixedInvestCny;
     const estNetProfitLocal = estNetProfitCny * cnyToLocal;
     const estNetProfitMarginPct = estNetGmvCny > 0 ? (estNetProfitCny / estNetGmvCny) * 100 : 0;
     const estProfitRoiPct = totalKolSpendCny > 0 ? (estNetProfitCny / totalKolSpendCny) * 100 : null;
 
-    // Counter-offer ceiling: max flat fee we can afford at estGrossOrders to break even
-    const maxFlatFeeCny = isUnitNegative ? 0 : Math.max(0, estNetUnits * unitMarginCny - sampleCostCny);
+    // Counter-offer ceiling: max flat fee we can afford at estGrossOrders to break even (given commission + ad boost)
+    const fixedNonFlatCny = sampleCostCny + (adBoostMode === "amount" ? adBoostCny : 0);
+    const maxFlatFeeCny = isUnitNegative ? 0 : Math.max(0, estNetUnits * unitMarginCny - fixedNonFlatCny);
     const maxFlatFeeLocal = maxFlatFeeCny * cnyToLocal;
     const maxFlatFeeUsd = usdToCny > 0 ? maxFlatFeeCny / usdToCny : 0;
 
@@ -160,19 +191,19 @@
     } else if (isUnitNegative) {
       verdict = "loss_unit";
       verdictTitle = "🔴 单件毛利倒挂 · 禁止签约（卖得越多亏得越多）";
-      verdictAdvice = `扣平台费(${platformFeePct}%)与达人佣金(${kolCommissionPct}%)后低于结算价！保本最低售价须 ≥ ${fxEngine.formatRateNumber(minBreakEvenPriceLocal)} ${targetCurrency}（¥${minBreakEvenPriceCny ? minBreakEvenPriceCny.toFixed(2) : "--"}）。`;
+      verdictAdvice = `扣平台费(${platformFeePct}%)、达人佣金(${kolCommissionPct}%)${adBoostMode === "pct" && effectiveAdBoostPct > 0 ? `与投流(${effectiveAdBoostPct.toFixed(1)}%)` : ""}后低于结算价！保本最低售价须 ≥ ${fxEngine.formatRateNumber(minBreakEvenPriceLocal)} ${targetCurrency}（¥${minBreakEvenPriceCny ? minBreakEvenPriceCny.toFixed(2) : "--"}）。`;
     } else if (estNetProfitCny < 0) {
       verdict = "loss_volume";
-      verdictTitle = "🔴 预计销量不足以覆盖坑位费 · 建议砍价或改纯佣";
-      verdictAdvice = `按预估下单 ${estGrossOrders} 件（扣退净成交 ${estNetUnits.toFixed(1)} 件）将净亏 ¥${Math.abs(estNetProfitCny).toFixed(0)}；保本需下单 ≥ ${breakEvenGrossUnits} 件，或将坑位费砍至 ≤ ${fxEngine.formatRateNumber(maxFlatFeeLocal)} ${targetCurrency}（$${maxFlatFeeUsd.toFixed(0)} / ¥${maxFlatFeeCny.toFixed(0)}）。`;
+      verdictTitle = "🔴 预计销量不足以覆盖坑位与投流 · 建议砍价或改纯佣";
+      verdictAdvice = `按预估下单 ${estGrossOrders} 件（扣退净成交 ${estNetUnits.toFixed(1)} 件）将净亏 ¥${Math.abs(estNetProfitCny).toFixed(0)}；保本需下单 ≥ ${breakEvenGrossUnits} 件，或将坑位费砍至 ≤ ${fxEngine.formatRateNumber(maxFlatFeeLocal)} ${targetCurrency}（¥${maxFlatFeeCny.toFixed(0)}）。`;
     } else if (estNetProfitMarginPct < 10) {
       verdict = "tight";
       verdictTitle = "🟡 微利紧绷（净利率 < 10%）· 建议加保量条款";
-      verdictAdvice = `本单预计微赚 ¥${estNetProfitCny.toFixed(0)}（净利率 ${estNetProfitMarginPct.toFixed(1)}%），抗退货波动较弱；建议压低 15%~25% 坑位费或约定不达 ${breakEvenGrossUnits} 单按比例退费/补发视频。`;
+      verdictAdvice = `本单预计微赚 ¥${estNetProfitCny.toFixed(0)}（净利率 ${estNetProfitMarginPct.toFixed(1)}%），抗退货波动较弱；建议压低坑位/投流预算或约定不达 ${breakEvenGrossUnits} 单按比例退费/补发视频。`;
     } else {
       verdict = "healthy";
       verdictTitle = "🟢 测算健康盈利 · 具备安全垫";
-      verdictAdvice = `下单 ≥ ${breakEvenGrossUnits} 件即保本（对应保本净销 ROAS ${breakEvenBookRoas !== null ? breakEvenBookRoas.toFixed(2) + "x" : "纯佣首单即赚"}），预估 ${estGrossOrders} 单可净赚 ¥${estNetProfitCny.toFixed(0)}（净利率 ${estNetProfitMarginPct.toFixed(1)}%）。`;
+      verdictAdvice = `下单 ≥ ${breakEvenGrossUnits} 件即保本（对应综合保本 ROAS ${breakEvenBookRoas !== null ? breakEvenBookRoas.toFixed(2) + "x" : "纯佣首单即赚"}），预估 ${estGrossOrders} 单可净赚 ¥${estNetProfitCny.toFixed(0)}（净利率 ${estNetProfitMarginPct.toFixed(1)}%）。`;
     }
 
     return {
@@ -187,6 +218,13 @@
       platformFeePct,
       returnCancelPct,
       kolCommissionPct,
+      adBoostMode,
+      adBoostCurrency,
+      adBoostPct: effectiveAdBoostPct,
+      adBoostCny,
+      adBoostLocal,
+      adBoostUnitCny,
+      adBoostUnitLocal,
       flatFeeAmount,
       flatFeeCurrency,
       flatFeeCny,
@@ -218,6 +256,8 @@
       estGrossGmvLocal,
       estNetGmvCny,
       estNetGmvLocal,
+      pureKolDirectCny,
+      pureKolRoas,
       totalKolSpendCny,
       totalKolSpendLocal,
       estBookRoas,
@@ -291,9 +331,31 @@
     const estNetGmvCny = estNetUnits * priceCny;
     const estNetGmvLocal = estNetGmvCny * cnyToLocal;
 
-    // Publicly displayed direct KOL fee (Flat Fee + Commission ONLY — never includes sample*cost!)
+    // KOL Video Ad-Boost / Spark Ads Traffic Budget (supports BOTH Rate % of Net GMV and Fixed Absolute Amount!)
+    const adBoostMode = params.adBoostMode === "amount" ? "amount" : "pct";
+    const adBoostCurrency = params.adBoostCurrency || targetCurrency;
+    let effectiveAdBoostPct = 0;
+    let adBoostCny = 0;
+    let adBoostLocal = 0;
+    let adBoostUnitCny = 0;
+
+    if (adBoostMode === "amount") {
+      const adBoostInput = Math.max(0, Number(params.adBoostAmount) || 0);
+      adBoostCny = fxEngine.convertCurrency(adBoostInput, adBoostCurrency, "CNY", effectiveUsdRates);
+      adBoostLocal = adBoostCny * cnyToLocal;
+      effectiveAdBoostPct = estNetGmvCny > 0 ? (adBoostCny / estNetGmvCny) * 100 : 0;
+      adBoostUnitCny = 0;
+    } else {
+      effectiveAdBoostPct = clamp(Number(params.adBoostPct) || 0, 0, 95);
+      adBoostUnitCny = priceCny * (effectiveAdBoostPct / 100);
+      adBoostCny = estNetUnits * adBoostUnitCny;
+      adBoostLocal = adBoostCny * cnyToLocal;
+    }
+
+    // Publicly displayed direct KOL + Ad-Boost spend (Flat Fee + Commission + Ad-Boost ONLY — NEVER includes sample*cost!)
     const kolCommUnitCny = priceCny * (kolCommissionPct / 100);
-    const directKolSpendCny = flatFeeCny + estNetUnits * kolCommUnitCny;
+    const kolOnlySpendCny = flatFeeCny + estNetUnits * kolCommUnitCny;
+    const directKolSpendCny = kolOnlySpendCny + adBoostCny;
     const directKolSpendLocal = directKolSpendCny * cnyToLocal;
 
     const estBookRoas = directKolSpendCny > 0 ? estNetGmvCny / directKolSpendCny : null;
@@ -301,15 +363,19 @@
     // Internal guarded profitability & required ROAS threshold calculation (never exposed as raw cost/margin)
     const platFeeUnitCny = priceCny * (platformFeePct / 100);
     const unitContribBeforeKol = priceCny - platFeeUnitCny - guardCostCny;
-    const unitContribAfterComm = unitContribBeforeKol - kolCommUnitCny;
+    const unitContribAfterComm = unitContribBeforeKol - kolCommUnitCny - adBoostUnitCny;
     const internalSampleBurden = sampleQty * guardCostCny;
-    const internalNetSurplus = estNetUnits * unitContribAfterComm - flatFeeCny - internalSampleBurden;
+    const internalNetSurplus =
+      estNetUnits * unitContribAfterComm -
+      flatFeeCny -
+      (adBoostMode === "amount" ? adBoostCny : 0) -
+      internalSampleBurden;
     const internalSurplusRatio = estNetGmvCny > 0 ? internalNetSurplus / estNetGmvCny : -1;
 
     // Required Book ROAS threshold (step-quantized to 0.1x with safety floor so cost cannot be reverse-engineered)
     let requiredBookRoas = null;
     if (priceCny > 0 && unitContribBeforeKol > priceCny * 0.06) {
-      // Max allowable total KOL spend ratio (with 8% target net safety margin)
+      // Max allowable total KOL + Ad-Boost spend ratio (with 8% target net safety margin)
       const maxAllowableKolRatio = Math.max(0.05, (unitContribBeforeKol / priceCny) - 0.08);
       const rawReqRoas = 1 / maxAllowableKolRatio;
       requiredBookRoas = Math.max(1.6, Math.ceil(rawReqRoas * 10) / 10);
@@ -317,24 +383,24 @@
 
     let verdict = "healthy";
     let verdictTitle = "🟢 符合公司 ROI 标准 · 可推进合作";
-    let verdictAdvice = "当前报价条件与预估产出的账面净销 ROAS 高于公司达标门槛，可按流程推进合作。";
+    let verdictAdvice = "当前报价与配套投流条件下的综合净销 ROAS 高于公司达标门槛，可按流程推进合作。";
 
     if (priceLocal <= 0) {
       verdict = "pending";
       verdictTitle = "⚪ 请输入粉丝到手价与达人条件";
-      verdictAdvice = "填写成交售价、达人报价及预估单量后，系统将自动判定是否符合公司 ROI 标准。";
+      verdictAdvice = "填写成交售价、达人报价、配套投流及预估单量后，系统将自动判定是否符合公司 ROI 标准。";
     } else if (unitContribAfterComm <= 0 || requiredBookRoas === null) {
       verdict = "loss_unit";
-      verdictTitle = "🔴 未达公司定价与佣金底线 · 禁止签约";
-      verdictAdvice = "当前粉丝到手价偏低或达人佣金比例过高，单笔交易无法满足公司 ROI 底线要求，请上调成交价或下调佣金比例。";
+      verdictTitle = "🔴 未达公司定价与佣金投流底线 · 禁止签约";
+      verdictAdvice = "当前粉丝到手价偏低，或达人佣金+配套投流费率过高，单笔交易无法满足公司 ROI 底线，请上调成交价或下调佣金/投流比例。";
     } else if (internalNetSurplus < 0 || (estBookRoas !== null && estBookRoas < requiredBookRoas * 0.92)) {
       verdict = "loss_volume";
       verdictTitle = "🔴 未达公司 ROI 达标线 · 禁止按此条件签约";
-      verdictAdvice = "当前预估账面净销 ROAS 低于公司要求门槛，请压低达人固定坑位费、降低佣金比例或改谈纯佣合作。";
+      verdictAdvice = "当前预估综合净销 ROAS 低于公司要求门槛，请压低达人固定坑位费、缩减投流预算、降低佣金或改谈纯佣合作。";
     } else if (internalSurplusRatio < 0.08 || (estBookRoas !== null && estBookRoas < requiredBookRoas)) {
       verdict = "tight";
       verdictTitle = "🟡 处于 ROI 临界区间 · 建议压价或加保量约定";
-      verdictAdvice = "当前合作条件贴近公司 ROI 临界门槛，抗退货波动空间较小，建议进一步压降坑位费或增加达人保量发布条款。";
+      verdictAdvice = "当前合作与投流条件贴近公司 ROI 临界门槛，抗退货波动空间较小，建议压降坑位费/投流额或增加达人保量发布条款。";
     }
 
     return {
@@ -347,6 +413,11 @@
       platformFeePct,
       returnCancelPct,
       kolCommissionPct,
+      adBoostMode,
+      adBoostCurrency,
+      adBoostPct: effectiveAdBoostPct,
+      adBoostCny,
+      adBoostLocal,
       flatFeeAmount,
       flatFeeCurrency,
       flatFeeCny,
@@ -356,6 +427,7 @@
       estNetUnits,
       estNetGmvCny,
       estNetGmvLocal,
+      kolOnlySpendCny,
       directKolSpendCny,
       directKolSpendLocal,
       estBookRoas,

@@ -45,9 +45,9 @@
 }
 
 [data-theme="dark"] {
-  --bg-app: #090d16;
-  --bg-surface: #131a2b;
-  --bg-surface-solid: #141c2e;
+  --bg-app: #070b14;
+  --bg-surface: #0f172a;
+  --bg-surface-solid: #0b1120;
   --bg-active-card: linear-gradient(135deg, rgba(37, 99, 235, 0.26) 0%, rgba(29, 78, 216, 0.16) 100%);
   --bg-calc-screen: #060911;
   --text-calc-expr: #94a3b8;
@@ -140,16 +140,25 @@ body {
 }
 
 /* ==========================================================================
-   Compact Top Header (Zero Horizontal Overflow on 375px ~ 1280px)
+   Pure Crisp HD Top Header (Zero Blur, Zero Frosted Haze, Zero Shadow Fog)
    ========================================================================== */
 
 .app-header {
   padding: calc(var(--safe-top) + 8px) 12px 8px;
-  background: var(--bg-surface-solid);
-  border-bottom: 1px solid var(--border-subtle);
-  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.04);
+  background: #ffffff;
+  border-bottom: 1px solid rgba(15, 23, 42, 0.11);
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  filter: none !important;
+  opacity: 1 !important;
   z-index: 20;
   flex-shrink: 0;
+}
+
+[data-theme="dark"] .app-header {
+  background: #0b1120;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
 }
 
 body.is-macos-window .app-header {
@@ -176,15 +185,15 @@ body.is-macos-window .app-header {
   width: 2rem;
   height: 2rem;
   border-radius: 9px;
-  background: linear-gradient(135deg, #2563eb 0%, #06b6d4 100%);
-  color: #fff;
+  background: linear-gradient(135deg, #2563eb 0%, #0284c7 100%);
+  color: #ffffff;
   display: flex;
   align-items: center;
   justify-content: center;
   font-weight: 800;
   font-size: 0.88rem;
   letter-spacing: -0.5px;
-  box-shadow: 0 3px 10px rgba(37, 99, 235, 0.28);
+  box-shadow: none;
   flex-shrink: 0;
 }
 
@@ -1427,9 +1436,9 @@ body.is-macos-window .app-header {
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(9, 13, 22, 0.58);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
+  background: rgba(9, 13, 22, 0.56);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   z-index: 70;
   display: flex;
   align-items: flex-end;
@@ -2451,4 +2460,72 @@ body.is-macos-window .app-header {
   background: var(--red-soft) !important;
   color: var(--red) !important;
   font-weight: 800;
+}
+
+/* ==========================================================================
+   v3.1 Global 5-Continent × 45-Country Badge & KOL Ad-Boost Traffic Box
+   ========================================================================== */
+
+.global-cov-pill {
+  font-size: 0.66rem;
+  font-weight: 700;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border: 1px solid rgba(37, 99, 235, 0.24);
+  padding: 1.5px 7px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.kol-quick-pills {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.kol-q-pill {
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-app);
+  color: var(--text-secondary);
+  font-size: 0.67rem;
+  font-weight: 700;
+  padding: 3px 7px;
+  border-radius: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+  touch-action: manipulation;
+}
+
+.kol-q-pill:hover, .kol-q-pill.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.ad-boost-box {
+  margin-top: 9px;
+  padding: 8px 9px;
+  border-radius: 10px;
+  background: var(--bg-app);
+  border: 1px solid rgba(37, 99, 235, 0.22);
+}
+
+.ad-boost-head {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  margin-bottom: 6px;
+}
+
+.ad-boost-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 0.78fr) minmax(0, 1.22fr);
+  gap: 7px;
+}
+
+@media (max-width: 389px) {
+  .ad-boost-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

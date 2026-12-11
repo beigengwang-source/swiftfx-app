@@ -15,12 +15,19 @@
   ];
 
   const DEAL_STORAGE_KEYS = {
-    DEAL_FORM: "swiftfx_deal_form_v2",
+    DEAL_FORM: "swiftfx_deal_form_v3",
     TEAM_KEY: "swiftfx_team_key_v1",
     ADMIN_LITE_KEY: "swiftfx_admin_lite_key_v1",
     SYNC_HASH: "swiftfx_catalog_hash_v2",
     ACTIVE_VIEW: "swiftfx_active_view_v1"
   };
+
+  const {
+    GLOBAL_CONTINENTS,
+    GLOBAL_COUNTRIES,
+    getGlobalCountry,
+    getCountriesByContinent
+  } = window.FXGlobalCountries;
 
   const CURRENCY_TO_COUNTRY = {
     VND: { code: "VN", name: "越南", flag: "🇻🇳" },
@@ -67,7 +74,8 @@
     syncHash: "",
     isCloudSyncing: false,
     isPublishing: false,
-    channelPresetId: "vn_tk",
+    continentId: "asia",
+    countryCode: "VN",
     targetCurrency: "VND",
     selectedTitle: "请先解锁或选择产品系列",
     selectedSub: "点此从 SPU 产品库中检索带入",
@@ -81,9 +89,13 @@
     lastEditedPriceSide: "local",
     platformFeePct: "22",
     returnCancelPct: "15",
-    flatFeeExpr: "300",
-    flatFeeCurrency: "USD",
+    flatFeeExpr: "5000000",
+    flatFeeCurrency: "VND",
     kolCommissionPct: "10",
+    adBoostMode: "pct", // "pct" | "amount"
+    kolAdBoostPct: "10",
+    kolAdBoostAmtExpr: "",
+    adBoostCurrency: "VND",
     sampleQty: "1",
     estGrossOrders: "80",
     // SPU Picker state
@@ -97,6 +109,13 @@
   const dEls = {};
   const accessListeners = [];
   const viewListeners = [];
+  const countrySyncListeners = [];
+
+  function notifyCountrySynced(code) {
+    for (const fn of countrySyncListeners) {
+      try { fn(code); } catch (_) {}
+    }
+  }
 
   function notifyAccessChanged() {
     const role = getAccessRole();
@@ -116,7 +135,8 @@
     dEls.vcWorkspace = document.getElementById("vcWorkspace");
 
     dEls.managerRoleHint = document.getElementById("managerRoleHint");
-    dEls.channelPresetBar = document.getElementById("channelPresetBar");
+    dEls.dealContinentSelect = document.getElementById("dealContinentSelect");
+    dEls.dealCountrySelect = document.getElementById("dealCountrySelect");
     dEls.dealCurrencySelect = document.getElementById("dealCurrencySelect");
     dEls.currencyLiveRatePill = document.getElementById("currencyLiveRatePill");
 
@@ -139,9 +159,14 @@
     dEls.priceCnyInput = document.getElementById("priceCnyInput");
     dEls.multipleHint = document.getElementById("multipleHint");
 
+    dEls.kolQuickModeBar = document.getElementById("kolQuickModeBar");
     dEls.flatFeeInput = document.getElementById("flatFeeInput");
     dEls.flatFeeCurrSelect = document.getElementById("flatFeeCurrSelect");
     dEls.flatFeeConvertHint = document.getElementById("flatFeeConvertHint");
+    dEls.kolAdBoostPctInput = document.getElementById("kolAdBoostPctInput");
+    dEls.kolAdBoostAmtInput = document.getElementById("kolAdBoostAmtInput");
+    dEls.kolAdBoostCurrSelect = document.getElementById("kolAdBoostCurrSelect");
+    dEls.kolAdBoostHint = document.getElementById("kolAdBoostHint");
     dEls.kolCommInput = document.getElementById("kolCommInput");
     dEls.sampleQtyInput = document.getElementById("sampleQtyInput");
     dEls.estOrdersInput = document.getElementById("estOrdersInput");
@@ -188,20 +213,108 @@
   }
 
   function getCurrentCountryInfo() {
-    const preset = COUNTRY_CHANNEL_PRESETS.find((p) => p.id === dealState.channelPresetId);
-    if (preset && preset.countryCode) {
-      const flagMatch = preset.label.match(/^\S+/);
-      return {
-        code: preset.countryCode,
-        name: preset.countryName || preset.countryCode,
-        flag: flagMatch ? flagMatch[0] : "🌍"
-      };
+    if (dealState.countryCode) {
+      const c = getGlobalCountry(dealState.countryCode);
+      if (c) {
+        return { code: c.code, name: c.name, flag: c.flag };
+      }
     }
     return CURRENCY_TO_COUNTRY[dealState.targetCurrency] || {
       code: dealState.targetCurrency.slice(0, 2),
       name: (CURRENCY_MAP[dealState.targetCurrency] && CURRENCY_MAP[dealState.targetCurrency].name) || dealState.targetCurrency,
       flag: (CURRENCY_MAP[dealState.targetCurrency] && CURRENCY_MAP[dealState.targetCurrency].flag) || "🌍"
     };
+  }
+
+  function buildGroupedCountryOptionsHtml(continentId, selectedCode) {
+    const list = getCountriesByContinent(continentId);
+    const groups = [];
+    const byGroup = {};
+    for (const c of list) {
+      const g = c.subRegion || "";
+      if (!byGroup[g]) {
+        byGroup[g] = [];
+        groups.push(g);
+      }
+      byGroup[g].push(c);
+    }
+    if (groups.length <= 1) {
+      return list
+        .map(
+          (c) =>
+            `<option value="${c.code}" ${c.code === selectedCode ? "selected" : ""}>${c.flag} ${c.name} (${c.currency})</option>`
+        )
+        .join("");
+    }
+    return groups
+      .map(
+        (g) =>
+          `<optgroup label="${escapeHtml(g)}">${byGroup[g]
+            .map(
+              (c) =>
+                `<option value="${c.code}" ${c.code === selectedCode ? "selected" : ""}>${c.flag} ${c.name} (${c.currency})</option>`
+            )
+            .join("")}</optgroup>`
+      )
+      .join("");
+  }
+
+  function applyCountryInDeal(newCountryCode, fromExternalSync) {
+    const cObj = getGlobalCountry(newCountryCode);
+    if (!cObj) return;
+
+    const rates = window.SwiftFXApp.getEffectiveRates();
+    const oldPriceCnyToLoc = convertCurrency(1, "CNY", dealState.targetCurrency, rates);
+    const oldLocVal = evaluateExpression(dealState.priceLocalExpr).value;
+    const currentPriceCny = oldPriceCnyToLoc > 0 ? oldLocVal / oldPriceCnyToLoc : 0;
+
+    const oldFlatVal = evaluateExpression(dealState.flatFeeExpr).value;
+    const oldFlatCny =
+      oldFlatVal > 0 ? convertCurrency(oldFlatVal, dealState.flatFeeCurrency || dealState.targetCurrency, "CNY", rates) : 0;
+
+    dealState.continentId = cObj.continent;
+    dealState.countryCode = cObj.code;
+    dealState.targetCurrency = cObj.currency;
+
+    // Strictly auto-set BOTH flat-fee currency AND ad-boost currency to the selected country's LOCAL currency!
+    dealState.flatFeeCurrency = cObj.currency;
+    dealState.adBoostCurrency = cObj.currency;
+
+    // Auto-populate industry benchmarks for this country
+    dealState.platformFeePct = String(cObj.platformFeePct);
+    dealState.returnCancelPct = String(cObj.returnCancelPct);
+    dealState.kolCommissionPct = String(cObj.kolCommissionPct);
+    dealState.adBoostMode = "pct";
+    dealState.kolAdBoostPct = String(cObj.kolAdBoostPct);
+
+    const newCnyToLoc = convertCurrency(1, "CNY", cObj.currency, rates);
+    const newMeta = CURRENCY_MAP[cObj.currency] || { decimals: 2 };
+    const dec = newMeta.decimals === 0 ? 0 : 2;
+
+    if (currentPriceCny > 0 && newCnyToLoc > 0) {
+      const newLoc = currentPriceCny * newCnyToLoc;
+      dealState.priceLocalExpr = String(Number(newLoc.toFixed(dec)));
+      dealState.lastEditedPriceSide = "local";
+    } else {
+      dealState.priceLocalExpr = String(cObj.defaultSamplePriceLocal || 100);
+      dealState.lastEditedPriceSide = "local";
+    }
+
+    if (oldFlatVal <= 0) {
+      dealState.flatFeeExpr = "0";
+    } else if (oldFlatCny > 0 && newCnyToLoc > 0) {
+      const newFlatLoc = oldFlatCny * newCnyToLoc;
+      dealState.flatFeeExpr = String(Number(newFlatLoc.toFixed(dec)));
+    } else {
+      dealState.flatFeeExpr = String(cObj.defaultFlatFeeLocal || 300);
+    }
+
+    saveDealForm();
+    renderDealAll();
+
+    if (!fromExternalSync) {
+      notifyCountrySynced(cObj.code);
+    }
   }
 
   function renderStarBadgesHtml(cnTier, cTiers, countryInfo) {
@@ -269,6 +382,10 @@
       const savedForm = JSON.parse(localStorage.getItem(DEAL_STORAGE_KEYS.DEAL_FORM) || "null");
       if (savedForm && typeof savedForm === "object") {
         Object.assign(dealState, savedForm);
+        if (dealState.countryCode) {
+          const c = getGlobalCountry(dealState.countryCode);
+          if (c) dealState.continentId = c.continent;
+        }
       }
     } catch (_) {}
   }
@@ -278,7 +395,8 @@
       localStorage.setItem(
         DEAL_STORAGE_KEYS.DEAL_FORM,
         JSON.stringify({
-          channelPresetId: dealState.channelPresetId,
+          continentId: dealState.continentId,
+          countryCode: dealState.countryCode,
           targetCurrency: dealState.targetCurrency,
           selectedTitle: dealState.selectedTitle,
           selectedSub: dealState.selectedSub,
@@ -293,6 +411,10 @@
           flatFeeExpr: dealState.flatFeeExpr,
           flatFeeCurrency: dealState.flatFeeCurrency,
           kolCommissionPct: dealState.kolCommissionPct,
+          adBoostMode: dealState.adBoostMode,
+          kolAdBoostPct: dealState.kolAdBoostPct,
+          kolAdBoostAmtExpr: dealState.kolAdBoostAmtExpr,
+          adBoostCurrency: dealState.adBoostCurrency,
           sampleQty: dealState.sampleQty,
           estGrossOrders: dealState.estGrossOrders
         })
@@ -621,14 +743,19 @@
 
     if (dEls.managerRoleHint) {
       dEls.managerRoleHint.innerHTML = hasLocalStars
-        ? `👤 当前视角：<strong>${cInfo.flag} ${escapeHtml(cInfo.name)}业务负责人</strong>（选品已自动点亮 <strong>★${escapeHtml(cInfo.name)}黄星热销榜</strong> + <strong>★国内红星榜</strong>）`
-        : `👤 当前视角：<strong>${cInfo.flag} ${escapeHtml(cInfo.name)}业务负责人</strong>（选品已点亮 <strong>★国内红星爆款</strong> 供参考，本国榜支持后续导入点亮）`;
+        ? `👤 当前视角：<strong>${cInfo.flag} ${escapeHtml(cInfo.name)}业务负责人</strong>（已带出本国货币与行业投流基准，并点亮 <strong>★${escapeHtml(cInfo.name)}黄星榜</strong> + <strong>★国内红星榜</strong>）`
+        : `👤 当前视角：<strong>${cInfo.flag} ${escapeHtml(cInfo.name)}业务负责人</strong>（已带出本国货币与行业投流基准，选品点亮 <strong>★国内红星爆款</strong> 供参考）`;
     }
 
-    dEls.channelPresetBar.innerHTML = COUNTRY_CHANNEL_PRESETS.map((p) => {
-      const act = p.id === dealState.channelPresetId;
-      return `<button class="country-grid-btn ${act ? "active" : ""}" data-ch-preset="${p.id}" type="button">${p.label}</button>`;
-    }).join("");
+    if (dEls.dealContinentSelect) {
+      dEls.dealContinentSelect.innerHTML = GLOBAL_CONTINENTS.map(
+        (ct) => `<option value="${ct.id}" ${ct.id === dealState.continentId ? "selected" : ""}>${ct.label}</option>`
+      ).join("");
+    }
+
+    if (dEls.dealCountrySelect) {
+      dEls.dealCountrySelect.innerHTML = buildGroupedCountryOptionsHtml(dealState.continentId, dealState.countryCode);
+    }
 
     dEls.dealCurrencySelect.innerHTML = CURRENCY_CATALOG.filter((c) => c.code !== "CNY")
       .map(
@@ -653,6 +780,18 @@
         return `<option value="${code}" ${code === dealState.flatFeeCurrency ? "selected" : ""}>${code} (${m ? m.name : code})</option>`;
       })
       .join("");
+
+    if (!feeCurrs.includes(dealState.adBoostCurrency)) {
+      dealState.adBoostCurrency = dealState.targetCurrency;
+    }
+    if (dEls.kolAdBoostCurrSelect) {
+      dEls.kolAdBoostCurrSelect.innerHTML = feeCurrs
+        .map((code) => {
+          const m = CURRENCY_MAP[code];
+          return `<option value="${code}" ${code === dealState.adBoostCurrency ? "selected" : ""}>${code}</option>`;
+        })
+        .join("");
+    }
   }
 
   function syncFormInputsFromState() {
@@ -674,6 +813,12 @@
     }
     if (document.activeElement !== dEls.flatFeeInput) {
       dEls.flatFeeInput.value = dealState.flatFeeExpr;
+    }
+    if (dEls.kolAdBoostPctInput && document.activeElement !== dEls.kolAdBoostPctInput) {
+      dEls.kolAdBoostPctInput.value = dealState.kolAdBoostPct;
+    }
+    if (dEls.kolAdBoostAmtInput && document.activeElement !== dEls.kolAdBoostAmtInput && dealState.kolAdBoostAmtExpr !== "") {
+      dEls.kolAdBoostAmtInput.value = dealState.kolAdBoostAmtExpr;
     }
     if (document.activeElement !== dEls.kolCommInput) {
       dEls.kolCommInput.value = dealState.kolCommissionPct;
@@ -729,6 +874,7 @@
     if (role === "none") {
       dEls.multipleHint.textContent = "请先解锁授权密钥";
       dEls.flatFeeConvertHint.textContent = "";
+      if (dEls.kolAdBoostHint) dEls.kolAdBoostHint.textContent = "";
       dEls.verdictBanner.className = "verdict-banner pending";
       dEls.verdictTitle.textContent = "🔐 请先输入授权密钥激活测算";
       dEls.verdictAdvice.textContent = "在上方输入管理密钥（全权限）或一线谈单密钥（ROI脱敏权限），或直接点击飞书专属激活链接即可开启测算。";
@@ -740,6 +886,51 @@
 
     const flatEval = evaluateExpression(dealState.flatFeeExpr);
     const flatFeeVal = flatEval.ok ? flatEval.value : 0;
+    const platPctVal = evaluateExpression(dealState.platformFeePct).value;
+    const retPctVal = Math.min(95, Math.max(0, evaluateExpression(dealState.returnCancelPct).value));
+    const commPctVal = evaluateExpression(dealState.kolCommissionPct).value;
+    const sampleQtyVal = evaluateExpression(dealState.sampleQty).value;
+    const estOrdersVal = Math.max(0, evaluateExpression(dealState.estGrossOrders).value);
+
+    // Bidirectional Sync for KOL Ad-Boost: Rate (%) <-> Absolute Amount (Default Local Currency!)
+    const estNetUnitsPreview = estOrdersVal * (1 - retPctVal / 100);
+    const estNetGmvCnyPreview = cnyToLocal > 0 ? estNetUnitsPreview * (priceLocalVal / cnyToLocal) : 0;
+    const boostCurr = dealState.adBoostCurrency || targetCode;
+    const boostMeta = CURRENCY_MAP[boostCurr] || targetMeta;
+    const cnyToBoostCurr = convertCurrency(1, "CNY", boostCurr, rates);
+
+    let adBoostPctVal = 0;
+    let adBoostAmtVal = 0;
+
+    if (dealState.adBoostMode === "amount") {
+      adBoostAmtVal = Math.max(0, evaluateExpression(dealState.kolAdBoostAmtExpr).value);
+      const boostCnyPreview = convertCurrency(adBoostAmtVal, boostCurr, "CNY", rates);
+      adBoostPctVal = estNetGmvCnyPreview > 0 ? (boostCnyPreview / estNetGmvCnyPreview) * 100 : 0;
+      dealState.kolAdBoostPct = adBoostPctVal > 0 ? String(Number(adBoostPctVal.toFixed(1))) : "0";
+      if (dEls.kolAdBoostPctInput && document.activeElement !== dEls.kolAdBoostPctInput) {
+        dEls.kolAdBoostPctInput.value = dealState.kolAdBoostPct;
+      }
+    } else {
+      adBoostPctVal = Math.min(95, Math.max(0, evaluateExpression(dealState.kolAdBoostPct).value));
+      adBoostAmtVal = estNetGmvCnyPreview * (adBoostPctVal / 100) * cnyToBoostCurr;
+      const bDec = boostMeta.decimals === 0 ? 0 : 2;
+      dealState.kolAdBoostAmtExpr = adBoostAmtVal > 0 ? String(Number(adBoostAmtVal.toFixed(bDec))) : "0";
+      if (dEls.kolAdBoostAmtInput && document.activeElement !== dEls.kolAdBoostAmtInput) {
+        dEls.kolAdBoostAmtInput.value = dealState.kolAdBoostAmtExpr;
+      }
+    }
+
+    // Highlight active quick collaboration mode pill
+    if (dEls.kolQuickModeBar) {
+      dEls.kolQuickModeBar.querySelectorAll("[data-kol-qmode]").forEach((btn) => {
+        const qm = btn.getAttribute("data-kol-qmode");
+        const isPure = flatFeeVal <= 0 && adBoostPctVal <= 0.01 && adBoostAmtVal <= 0.01;
+        const isCommBoost = flatFeeVal <= 0 && (adBoostPctVal > 0.01 || adBoostAmtVal > 0.01);
+        const isFull = flatFeeVal > 0;
+        const active = (qm === "pure_comm" && isPure) || (qm === "comm_boost" && isCommBoost) || (qm === "full" && isFull);
+        btn.classList.toggle("active", active);
+      });
+    }
 
     // =========================================================================
     // BRANCH B: Key B — Option 2 Strict Desensitized Frontline BD Mode
@@ -752,13 +943,17 @@
           guardRefCny: dealState.selectedGuardRef,
           targetCurrency: targetCode,
           priceLocal: priceLocalVal,
-          platformFeePct: evaluateExpression(dealState.platformFeePct).value,
-          returnCancelPct: evaluateExpression(dealState.returnCancelPct).value,
+          platformFeePct: platPctVal,
+          returnCancelPct: retPctVal,
           flatFeeAmount: flatFeeVal,
           flatFeeCurrency: dealState.flatFeeCurrency,
-          kolCommissionPct: evaluateExpression(dealState.kolCommissionPct).value,
-          sampleQty: evaluateExpression(dealState.sampleQty).value,
-          estGrossOrders: evaluateExpression(dealState.estGrossOrders).value
+          kolCommissionPct: commPctVal,
+          adBoostMode: dealState.adBoostMode,
+          adBoostPct: adBoostPctVal,
+          adBoostAmount: adBoostAmtVal,
+          adBoostCurrency: boostCurr,
+          sampleQty: sampleQtyVal,
+          estGrossOrders: estOrdersVal
         },
         window.FXEngine,
         rates
@@ -777,8 +972,16 @@
       const flatLocMag = formatChineseMagnitude(liteRes.flatFeeLocal, targetMeta.unitHint);
       dEls.flatFeeConvertHint.textContent =
         flatFeeVal > 0
-          ? `折合 ¥${formatCurrencyAmount(liteRes.flatFeeCny, cnyMeta)} / ${formatCurrencyAmount(liteRes.flatFeeLocal, targetMeta)} ${targetCode}${flatLocMag ? ` [${flatLocMag}]` : ""}`
+          ? `折合 ¥${formatCurrencyAmount(liteRes.flatFeeCny, cnyMeta)} / ${targetMeta.symbol}${formatCurrencyAmount(liteRes.flatFeeLocal, targetMeta)} ${targetCode}${flatLocMag ? ` [${flatLocMag}]` : ""}`
           : "0 坑位费（纯佣金合作）";
+
+      if (dEls.kolAdBoostHint) {
+        const boostLocMag = formatChineseMagnitude(liteRes.adBoostLocal, targetMeta.unitHint);
+        dEls.kolAdBoostHint.textContent =
+          liteRes.adBoostCny > 0
+            ? `配套投流 ≈ ${targetMeta.symbol}${formatCurrencyAmount(liteRes.adBoostLocal, targetMeta)}${boostLocMag ? ` [${boostLocMag}]` : ""}（折 ¥${formatCurrencyAmount(liteRes.adBoostCny, cnyMeta)} · 占净销 ${liteRes.adBoostPct.toFixed(1)}%）`
+            : "0 配套投流（纯达人自然流量测算）";
+      }
 
       dEls.verdictBanner.className = `verdict-banner ${liteRes.verdict}`;
       dEls.verdictTitle.textContent = liteRes.verdictTitle;
@@ -792,14 +995,14 @@
       // Strictly Option 2: ONLY Estimated Book ROAS vs Required Target ROAS Line!
       dEls.kpiGrid.innerHTML = `
         <div class="kpi-box">
-          <div class="kpi-label">预估账面净销 ROAS</div>
+          <div class="kpi-label">预估综合净销 ROAS（含投流）</div>
           <div class="kpi-main ${roasCls}">${roasStr}</div>
-          <div class="kpi-sub">预估扣退净销售额 ÷ 达人直接费用</div>
+          <div class="kpi-sub">扣退净销 ÷ (坑位+佣金+配套投流)</div>
         </div>
         <div class="kpi-box">
           <div class="kpi-label">公司要求达标 ROAS 线</div>
           <div class="kpi-main">${reqRoasStr}</div>
-          <div class="kpi-sub">需达到该 ROAS 门槛方可推进合作</div>
+          <div class="kpi-sub">需达到该综合 ROAS 门槛方可签约</div>
         </div>
       `;
 
@@ -807,7 +1010,7 @@
       dEls.dealBreakdown.innerHTML = `
         <div class="bd-line"><span>预估下单 ${liteRes.estGrossOrders} 件 → 扣 ${liteRes.returnCancelPct}% 退取后净成交</span><strong>${liteRes.estNetUnits.toFixed(1)} 件</strong></div>
         <div class="bd-line"><span>预估扣退净成交额（Net GMV）</span><strong>¥${formatCurrencyAmount(liteRes.estNetGmvCny, cnyMeta)}（${targetMeta.symbol}${formatCurrencyAmount(liteRes.estNetGmvLocal, targetMeta)}${netGmvLocMag ? ` · ${netGmvLocMag}` : ""}）</strong></div>
-        <div class="bd-line"><span>达人直接费用（坑位费 + 达人佣金）</span><strong>¥${formatCurrencyAmount(liteRes.directKolSpendCny, cnyMeta)}</strong></div>
+        <div class="bd-line"><span>达人+投流总费用（达人费 ¥${liteRes.kolOnlySpendCny.toFixed(0)} + 投流 ¥${liteRes.adBoostCny.toFixed(0)}）</span><strong>¥${formatCurrencyAmount(liteRes.directKolSpendCny, cnyMeta)}</strong></div>
       `;
 
       dealState._lastResult = liteRes;
@@ -833,13 +1036,17 @@
         costCny: costCnyVal,
         targetCurrency: targetCode,
         priceLocal: priceLocalVal,
-        platformFeePct: evaluateExpression(dealState.platformFeePct).value,
-        returnCancelPct: evaluateExpression(dealState.returnCancelPct).value,
+        platformFeePct: platPctVal,
+        returnCancelPct: retPctVal,
         flatFeeAmount: flatFeeVal,
         flatFeeCurrency: dealState.flatFeeCurrency,
-        kolCommissionPct: evaluateExpression(dealState.kolCommissionPct).value,
-        sampleQty: evaluateExpression(dealState.sampleQty).value,
-        estGrossOrders: evaluateExpression(dealState.estGrossOrders).value
+        kolCommissionPct: commPctVal,
+        adBoostMode: dealState.adBoostMode,
+        adBoostPct: adBoostPctVal,
+        adBoostAmount: adBoostAmtVal,
+        adBoostCurrency: boostCurr,
+        sampleQty: sampleQtyVal,
+        estGrossOrders: estOrdersVal
       },
       window.FXEngine,
       rates
@@ -865,8 +1072,16 @@
     const flatLocMag = formatChineseMagnitude(result.flatFeeLocal, targetMeta.unitHint);
     dEls.flatFeeConvertHint.textContent =
       flatFeeVal > 0
-        ? `折合 ¥${formatCurrencyAmount(result.flatFeeCny, cnyMeta)} / $${result.flatFeeUsd.toFixed(1)} / ${formatCurrencyAmount(result.flatFeeLocal, targetMeta)} ${targetCode}${flatLocMag ? ` [${flatLocMag}]` : ""}`
+        ? `折合 ¥${formatCurrencyAmount(result.flatFeeCny, cnyMeta)} / $${result.flatFeeUsd.toFixed(1)} / ${targetMeta.symbol}${formatCurrencyAmount(result.flatFeeLocal, targetMeta)} ${targetCode}${flatLocMag ? ` [${flatLocMag}]` : ""}`
         : "0 坑位费（纯佣金带货模式）";
+
+    if (dEls.kolAdBoostHint) {
+      const boostLocMag = formatChineseMagnitude(result.adBoostLocal, targetMeta.unitHint);
+      dEls.kolAdBoostHint.textContent =
+        result.adBoostCny > 0
+          ? `配套投流 ≈ ${targetMeta.symbol}${formatCurrencyAmount(result.adBoostLocal, targetMeta)}${boostLocMag ? ` [${boostLocMag}]` : ""}（折 ¥${formatCurrencyAmount(result.adBoostCny, cnyMeta)} · 占扣退净销 ${result.adBoostPct.toFixed(1)}%）`
+          : "0 配套投流（纯达人自然流量测算）";
+    }
 
     dEls.verdictBanner.className = `verdict-banner ${result.verdict}`;
     dEls.verdictTitle.textContent = result.verdictTitle;
@@ -908,14 +1123,14 @@
         <div class="kpi-sub">${beSub}</div>
       </div>
       <div class="kpi-box">
-        <div class="kpi-label">预估账面净销 ROAS（净成交÷达人总费）</div>
+        <div class="kpi-label">预估综合净销 ROAS（净销÷达人及投流）</div>
         <div class="kpi-main">${roasText}</div>
-        <div class="kpi-sub">${beRoasSub}<br>达人净利回报率: ${result.estProfitRoiPct !== null ? result.estProfitRoiPct.toFixed(1) + "%" : "不适用"}</div>
+        <div class="kpi-sub">${beRoasSub}<br>综合净利回报率: ${result.estProfitRoiPct !== null ? result.estProfitRoiPct.toFixed(1) + "%" : "不适用"}</div>
       </div>
       <div class="kpi-box">
-        <div class="kpi-label">单件边际毛利（未摊坑位费前）</div>
+        <div class="kpi-label">单件边际毛利（未摊固定投入前）</div>
         <div class="kpi-main ${unitCls}">¥${result.unitMarginCny.toFixed(2)}</div>
-        <div class="kpi-sub">${targetMeta.symbol}${formatCurrencyAmount(result.unitMarginLocal, targetMeta)} (${result.unitMarginPct.toFixed(1)}%)<br>该量保本坑位上限: $${result.maxFlatFeeUsd.toFixed(0)} / ¥${result.maxFlatFeeCny.toFixed(0)}${maxFeeMag ? ` (${maxFeeMag})` : ""}</div>
+        <div class="kpi-sub">${targetMeta.symbol}${formatCurrencyAmount(result.unitMarginLocal, targetMeta)} (${result.unitMarginPct.toFixed(1)}%)<br>该量保本坑位上限: ${targetMeta.symbol}${formatCurrencyAmount(result.maxFlatFeeLocal, targetMeta)} (¥${result.maxFlatFeeCny.toFixed(0)})</div>
       </div>
     `;
 
@@ -923,7 +1138,7 @@
     dEls.dealBreakdown.innerHTML = `
       <div class="bd-line"><span>预估下单 ${result.estGrossOrders} 件 → 扣 ${result.returnCancelPct}% 退取后净成交</span><strong>${result.estNetUnits.toFixed(1)} 件</strong></div>
       <div class="bd-line"><span>预估扣退净成交额（Net GMV）</span><strong>¥${formatCurrencyAmount(result.estNetGmvCny, cnyMeta)}（${targetMeta.symbol}${formatCurrencyAmount(result.estNetGmvLocal, targetMeta)}${netGmvLocMag ? ` · ${netGmvLocMag}` : ""}）</strong></div>
-      <div class="bd-line"><span>达人总投入（坑位 ¥${result.flatFeeCny.toFixed(0)} + 寄样${result.sampleQty}件 ¥${result.sampleCostCny.toFixed(0)} + 佣金 ¥${(result.estNetUnits * result.kolCommUnitCny).toFixed(0)}）</span><strong>¥${formatCurrencyAmount(result.totalKolSpendCny, cnyMeta)}</strong></div>
+      <div class="bd-line"><span>达人+投流总投入（坑位 ¥${result.flatFeeCny.toFixed(0)} + 佣金 ¥${(result.estNetUnits * result.kolCommUnitCny).toFixed(0)} + 投流 ¥${result.adBoostCny.toFixed(0)} + 寄样 ¥${result.sampleCostCny.toFixed(0)}）</span><strong>¥${formatCurrencyAmount(result.totalKolSpendCny, cnyMeta)}</strong></div>
       <div class="bd-line"><span>产品总结算成本（${result.estNetUnits.toFixed(1)} 净成交件 × ¥${result.costCny.toFixed(2)}）</span><strong>¥${formatCurrencyAmount(result.estNetUnits * result.costCny, cnyMeta)}</strong></div>
     `;
 
@@ -960,10 +1175,10 @@
         `• 产品：${dealState.selectedTitle}${starSuffix}`,
         `• 站点/汇率：${cInfo.flag} ${cInfo.name}（1 CNY = ${formatRateNumber(r.cnyToLocal)} ${r.targetCurrency} · 平台费率 ${r.platformFeePct}% · 退取率 ${r.returnCancelPct}%）`,
         `• 粉丝成交价：${tm.symbol}${formatCurrencyAmount(r.priceLocal, tm)} ${r.targetCurrency}（折 ¥${r.priceCny.toFixed(2)}）`,
-        `• 达人条件：坑位费 ${r.flatFeeAmount} ${r.flatFeeCurrency} + 佣金 ${r.kolCommissionPct}% + 寄样 ${r.sampleQty} 件（预估下单 ${r.estGrossOrders} 件）`,
+        `• 达人条件：坑位费 ${r.flatFeeAmount} ${r.flatFeeCurrency} + 佣金 ${r.kolCommissionPct}% + 配套投流 ${r.adBoostPct.toFixed(1)}%（${tm.symbol}${formatCurrencyAmount(r.adBoostLocal, tm)}）+ 寄样 ${r.sampleQty} 件（预估下单 ${r.estGrossOrders} 件）`,
         `------------------------`,
         `• 预估扣退净成交额：¥${formatCurrencyAmount(r.estNetGmvCny, cm)}（${tm.symbol}${formatCurrencyAmount(r.estNetGmvLocal, tm)}）`,
-        `• 预估账面净销 ROAS：${r.estBookRoas !== null ? r.estBookRoas.toFixed(2) + "x" : "纯自然/0费"}（公司要求达标线：${r.requiredBookRoas !== null ? "≥ " + r.requiredBookRoas.toFixed(1) + "x" : "未达售价底线"}）`,
+        `• 预估综合净销 ROAS：${r.estBookRoas !== null ? r.estBookRoas.toFixed(2) + "x" : "纯自然/0费"}（公司要求达标线：${r.requiredBookRoas !== null ? "≥ " + r.requiredBookRoas.toFixed(1) + "x" : "未达售价底线"}）`,
         `• 系统判定：${r.verdictTitle}`
       ];
       window.SwiftFXApp.copyText(liteLines.join("\n"), "已复制谈单 ROI 测算卡（脱敏合规版）");
@@ -977,12 +1192,12 @@
       `• 产品：${dealState.selectedTitle}${starSuffix}（结算价 ¥${r.costCny.toFixed(2)} ≈ ${tm.symbol}${formatCurrencyAmount(r.costLocal, tm)}）`,
       `• 站点/汇率：${cInfo.flag} ${cInfo.name}（1 CNY = ${formatRateNumber(r.cnyToLocal)} ${r.targetCurrency} · 平台扣点 ${r.platformFeePct}% · 退取率 ${r.returnCancelPct}%）`,
       `• 粉丝成交价：${tm.symbol}${formatCurrencyAmount(r.priceLocal, tm)} ${r.targetCurrency}（折 ¥${r.priceCny.toFixed(2)} · 倍率 ${r.pricingMultiple.toFixed(2)}x）`,
-      `• 达人条件：坑位费 ${r.flatFeeAmount} ${r.flatFeeCurrency}（折 ¥${r.flatFeeCny.toFixed(0)}）+ 佣金 ${r.kolCommissionPct}% + 寄样 ${r.sampleQty} 件`,
+      `• 达人及投流条件：坑位费 ${r.flatFeeAmount} ${r.flatFeeCurrency}（折 ¥${r.flatFeeCny.toFixed(0)}）+ 佣金 ${r.kolCommissionPct}% + 配套投流 ${r.adBoostPct.toFixed(1)}%（${tm.symbol}${formatCurrencyAmount(r.adBoostLocal, tm)} / ¥${r.adBoostCny.toFixed(0)}）+ 寄样 ${r.sampleQty} 件`,
       `------------------------`,
       `• 单件边际毛利：¥${r.unitMarginCny.toFixed(2)}（${r.unitMarginPct.toFixed(1)}%）`,
-      `• 保本底线：须下单 ≥ ${r.breakEvenGrossUnits} 件（净成交 ${r.breakEvenNetUnits} 件 · 保本净销 ROAS ${r.breakEvenBookRoas !== null ? r.breakEvenBookRoas.toFixed(2) + "x" : "首单即赚"}）`,
-      `• 预估 ${r.estGrossOrders} 单结果：净成交额 ¥${formatCurrencyAmount(r.estNetGmvCny, cm)} ｜ 账面净销 ROAS ${r.estBookRoas !== null ? r.estBookRoas.toFixed(2) + "x" : "--"}`,
-      `• 预计扣全成本净利：${sign}¥${formatCurrencyAmount(r.estNetProfitCny, cm)}（净利率 ${r.estNetProfitMarginPct.toFixed(1)}% · 该量保本最高坑位上限 $${r.maxFlatFeeUsd.toFixed(0)} / ¥${r.maxFlatFeeCny.toFixed(0)}）`,
+      `• 保本底线：须下单 ≥ ${r.breakEvenGrossUnits} 件（净成交 ${r.breakEvenNetUnits} 件 · 综合保本 ROAS ${r.breakEvenBookRoas !== null ? r.breakEvenBookRoas.toFixed(2) + "x" : "首单即赚"}）`,
+      `• 预估 ${r.estGrossOrders} 单结果：净成交额 ¥${formatCurrencyAmount(r.estNetGmvCny, cm)} ｜ 综合净销 ROAS ${r.estBookRoas !== null ? r.estBookRoas.toFixed(2) + "x" : "--"}`,
+      `• 预计扣全成本净利：${sign}¥${formatCurrencyAmount(r.estNetProfitCny, cm)}（净利率 ${r.estNetProfitMarginPct.toFixed(1)}% · 该量保本最高坑位上限 ${tm.symbol}${formatCurrencyAmount(r.maxFlatFeeLocal, tm)} / ¥${r.maxFlatFeeCny.toFixed(0)}）`,
       `• 判定：${r.verdictTitle}`
     ];
     window.SwiftFXApp.copyText(fullLines.join("\n"), "已复制完整谈单毛利与 ROI 测算卡");
@@ -1384,7 +1599,25 @@
           </button>
         `
         }
+        <button id="btnForceUiUpgrade" class="small-btn" style="width:100%;margin-top:9px;padding:8px">⚡ 清理旧缓存并刷新到最新高清界面 (v3.1)</button>
       `;
+
+      const forceBtn = document.getElementById("btnForceUiUpgrade");
+      if (forceBtn) {
+        forceBtn.addEventListener("click", async () => {
+          try {
+            if ("serviceWorker" in navigator) {
+              const regs = await navigator.serviceWorker.getRegistrations();
+              for (const r of regs) await r.unregister();
+            }
+            if ("caches" in window) {
+              const keys = await caches.keys();
+              for (const k of keys) await caches.delete(k);
+            }
+          } catch (_) {}
+          window.location.replace(window.location.pathname + "?v=" + Date.now());
+        });
+      }
 
       const pullBtn = document.getElementById("btnCloudPullNow");
       if (pullBtn) {
@@ -1631,41 +1864,63 @@
     dEls.openUpdateCenterBtn.addEventListener("click", () => openUpdateCenter("cloud"));
     dEls.selectedSpuBox.addEventListener("click", () => openSpuPicker(null));
 
-    dEls.channelPresetBar.addEventListener("click", (e) => {
-      const btn = e.target.closest("[data-ch-preset]");
-      if (!btn) return;
-      const preset = COUNTRY_CHANNEL_PRESETS.find((x) => x.id === btn.getAttribute("data-ch-preset"));
-      if (!preset) return;
+    if (dEls.dealContinentSelect) {
+      dEls.dealContinentSelect.addEventListener("change", (e) => {
+        const nextCont = e.target.value;
+        dealState.continentId = nextCont;
+        const list = getCountriesByContinent(nextCont);
+        if (list.length > 0) {
+          applyCountryInDeal(list[0].code, false);
+        }
+      });
+    }
 
-      const rates = window.SwiftFXApp.getEffectiveRates();
-      const oldCnyToLoc = convertCurrency(1, "CNY", dealState.targetCurrency, rates);
-      const oldLocVal = evaluateExpression(dealState.priceLocalExpr).value;
-      const currentPriceCny = oldCnyToLoc > 0 ? oldLocVal / oldCnyToLoc : 0;
-
-      dealState.channelPresetId = preset.id;
-      dealState.targetCurrency = preset.currency;
-      dealState.platformFeePct = String(preset.platformFeePct);
-      dealState.returnCancelPct = String(preset.returnCancelPct);
-
-      if (currentPriceCny > 0) {
-        const newCnyToLoc = convertCurrency(1, "CNY", preset.currency, rates);
-        const newMeta = CURRENCY_MAP[preset.currency] || { decimals: 2 };
-        const newLoc = currentPriceCny * newCnyToLoc;
-        dealState.priceLocalExpr = String(Number(newLoc.toFixed(newMeta.decimals === 0 ? 0 : 2)));
-        dealState.lastEditedPriceSide = "local";
-      }
-
-      saveDealForm();
-      renderDealAll();
-    });
+    if (dEls.dealCountrySelect) {
+      dEls.dealCountrySelect.addEventListener("change", (e) => {
+        applyCountryInDeal(e.target.value, false);
+      });
+    }
 
     dEls.dealCurrencySelect.addEventListener("change", (e) => {
-      dealState.targetCurrency = e.target.value;
-      dealState.channelPresetId = "";
+      const nextCurr = e.target.value;
+      const oldCurr = dealState.targetCurrency;
+      dealState.targetCurrency = nextCurr;
+      // If flatFee or adBoost was following local currency, follow the newly selected currency cleanly
+      if (dealState.flatFeeCurrency === oldCurr) dealState.flatFeeCurrency = nextCurr;
+      if (dealState.adBoostCurrency === oldCurr) dealState.adBoostCurrency = nextCurr;
       dealState.lastEditedPriceSide = "local";
       saveDealForm();
       renderDealAll();
     });
+
+    if (dEls.kolQuickModeBar) {
+      dEls.kolQuickModeBar.addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-kol-qmode]");
+        if (!btn) return;
+        const qm = btn.getAttribute("data-kol-qmode");
+        const cObj = getGlobalCountry(dealState.countryCode);
+        if (qm === "pure_comm") {
+          dealState.flatFeeExpr = "0";
+          dealState.adBoostMode = "pct";
+          dealState.kolAdBoostPct = "0";
+        } else if (qm === "comm_boost") {
+          dealState.flatFeeExpr = "0";
+          dealState.adBoostMode = "pct";
+          dealState.kolAdBoostPct = String(cObj.kolAdBoostPct || 10);
+        } else {
+          dealState.flatFeeCurrency = dealState.targetCurrency;
+          if (evaluateExpression(dealState.flatFeeExpr).value <= 0) {
+            dealState.flatFeeExpr = String(cObj.defaultFlatFeeLocal || 300);
+          }
+          dealState.adBoostMode = "pct";
+          if (evaluateExpression(dealState.kolAdBoostPct).value <= 0) {
+            dealState.kolAdBoostPct = String(cObj.kolAdBoostPct || 10);
+          }
+        }
+        saveDealForm();
+        renderDealAll();
+      });
+    }
 
     function bindLiveField(inputEl, stateKey, side) {
       inputEl.addEventListener("input", (e) => {
@@ -1685,6 +1940,42 @@
     bindLiveField(dEls.estOrdersInput, "estGrossOrders");
     bindLiveField(dEls.platFeeInput, "platformFeePct");
     bindLiveField(dEls.returnRateInput, "returnCancelPct");
+
+    if (dEls.kolAdBoostPctInput) {
+      dEls.kolAdBoostPctInput.addEventListener("input", (e) => {
+        dealState.adBoostMode = "pct";
+        dealState.kolAdBoostPct = e.target.value;
+        saveDealForm();
+        evaluateDealAndRender();
+      });
+    }
+
+    if (dEls.kolAdBoostAmtInput) {
+      dEls.kolAdBoostAmtInput.addEventListener("input", (e) => {
+        dealState.adBoostMode = "amount";
+        dealState.kolAdBoostAmtExpr = e.target.value;
+        saveDealForm();
+        evaluateDealAndRender();
+      });
+    }
+
+    if (dEls.kolAdBoostCurrSelect) {
+      dEls.kolAdBoostCurrSelect.addEventListener("change", (e) => {
+        const oldCurr = dealState.adBoostCurrency;
+        const nextCurr = e.target.value;
+        if (dealState.adBoostMode === "amount") {
+          const rates = window.SwiftFXApp.getEffectiveRates();
+          const oldVal = evaluateExpression(dealState.kolAdBoostAmtExpr).value;
+          const newVal = convertCurrency(oldVal, oldCurr, nextCurr, rates);
+          const nMeta = CURRENCY_MAP[nextCurr] || { decimals: 2 };
+          dealState.kolAdBoostAmtExpr = newVal > 0 ? String(Number(newVal.toFixed(nMeta.decimals === 0 ? 0 : 2))) : "0";
+          dEls.kolAdBoostAmtInput.value = dealState.kolAdBoostAmtExpr;
+        }
+        dealState.adBoostCurrency = nextCurr;
+        saveDealForm();
+        evaluateDealAndRender();
+      });
+    }
 
     dEls.flatFeeCurrSelect.addEventListener("change", (e) => {
       dealState.flatFeeCurrency = e.target.value;
@@ -1793,10 +2084,20 @@
     isFullAccess,
     getCatalog: () => dealState.catalog,
     getActiveView: () => dealState.activeView,
+    getCountryCode: () => dealState.countryCode,
     switchPrimaryView,
     openUpdateCenter,
     renderStarBadgesHtml,
+    buildGroupedCountryOptionsHtml,
     openExternalSpuPicker: (ctx) => openSpuPicker(ctx),
+    syncCountryFromExternal: (code) => {
+      if (code && code !== dealState.countryCode) {
+        applyCountryInDeal(code, true);
+      }
+    },
+    onCountrySynced: (fn) => {
+      if (typeof fn === "function") countrySyncListeners.push(fn);
+    },
     onAccessChanged: (fn) => {
       if (typeof fn === "function") accessListeners.push(fn);
     },

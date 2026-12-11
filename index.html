@@ -4,18 +4,18 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>出海算账通 · 极速汇率 / 达人谈单 / 价值链测算</title>
-  <meta name="description" content="适配 iPhone 15-18 全系、iPhone Duo 折叠屏与 macOS 的实时多币种汇率换算、SPU结算价查询、KOL/KOC谈单 ROI 与线上线下国家价值链测算工具。" />
-  <meta name="theme-color" content="#090d16" media="(prefers-color-scheme: dark)" />
-  <meta name="theme-color" content="#f2f5fa" media="(prefers-color-scheme: light)" />
+  <meta name="description" content="适配 iPhone 15-18 全系、iPhone Duo 折叠屏与 macOS 的全球5大洲45国实时汇率换算、SPU结算价查询、KOL/KOC谈单投流 ROI 与线上线下国家价值链测算工具。" />
+  <meta id="themeMetaDark" name="theme-color" content="#0b1120" media="(prefers-color-scheme: dark)" />
+  <meta id="themeMetaLight" name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
 
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="出海算账通" />
-  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png" />
-  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
-  <link rel="manifest" href="./manifest.json" />
-  <link rel="stylesheet" href="./styles.css" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png?v=3.1" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png?v=3.1" />
+  <link rel="manifest" href="./manifest.json?v=3.1" />
+  <link rel="stylesheet" href="./styles.css?v=3.1" />
 </head>
 <body>
   <div class="app-shell">
@@ -146,25 +146,34 @@
       <div class="deal-grid-layout">
         <!-- Left Column -->
         <div class="deal-left-col">
-          <!-- Card A: Stacked Country Policy (Top) + Local Currency (Bottom) — Zero Horizontal Swipe! -->
+          <!-- Card A: 2-Step Continent -> Country Selector (Top) + Local Currency (Bottom) -->
           <section class="deal-card">
             <div class="deal-card-header">
-              <div>
-                <div class="deal-card-title">🌍 谈判国家与当地币种</div>
-                <div id="managerRoleHint" style="font-size:0.69rem;color:var(--text-muted);margin-top:2px">点选国家即切为该国负责人选品视角（联动本国黄星热销榜）</div>
+              <div style="min-width:0;flex:1">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap">
+                  <div class="deal-card-title">🌍 谈判大洲 · 国家与当地币种</div>
+                  <span class="global-cov-pill">全球 5 大洲 · 45 国通用</span>
+                </div>
+                <div id="managerRoleHint" style="font-size:0.69rem;color:var(--text-muted);margin-top:3px">选择大洲与国家即自动带出本国货币、行业费率与本国黄星热销榜</div>
+              </div>
+            </div>
+
+            <div class="stacked-module-box">
+              <div class="deal-row-2" style="margin-top:0">
+                <div class="field-box">
+                  <label class="field-label" for="dealContinentSelect">① 选择大洲 / 区域</label>
+                  <select id="dealContinentSelect" class="deal-select" style="width:100%"></select>
+                </div>
+                <div class="field-box">
+                  <label class="field-label" for="dealCountrySelect">② 选择谈判国家 / 地区</label>
+                  <select id="dealCountrySelect" class="deal-select" style="width:100%"></select>
+                </div>
               </div>
             </div>
 
             <div class="stacked-module-box">
               <div class="module-step-label">
-                <span>① 谈判国家 / 价格政策站点（无需左右滑，点选即切换）</span>
-              </div>
-              <div id="channelPresetBar" class="country-grid-noswipe"></div>
-            </div>
-
-            <div class="stacked-module-box">
-              <div class="module-step-label">
-                <span>② 当地结算币种（自动跟随国家，也可单独改币种）</span>
+                <span>③ 当地结算币种（选好国家自动带出本币，也可单独切换 42 国币种）</span>
               </div>
               <div class="currency-bar-row">
                 <select id="dealCurrencySelect" class="deal-select"></select>
@@ -213,10 +222,15 @@
             </div>
           </section>
 
-          <!-- Card C: Fan Selling Price & KOL Negotiation Terms -->
+          <!-- Card C: Fan Selling Price, KOL Terms & Ad-Boost Traffic Budget -->
           <section class="deal-card">
-            <div class="deal-card-header">
-              <div class="deal-card-title">🤝 粉丝售价与 KOL / KOC 报价条件</div>
+            <div class="deal-card-header" style="flex-wrap:wrap;gap:6px">
+              <div class="deal-card-title">🤝 粉丝售价 · 达人报价与配套投流</div>
+              <div id="kolQuickModeBar" class="kol-quick-pills">
+                <button class="kol-q-pill" data-kol-qmode="full" type="button">坑位+佣+投流</button>
+                <button class="kol-q-pill" data-kol-qmode="comm_boost" type="button">纯佣+投流</button>
+                <button class="kol-q-pill" data-kol-qmode="pure_comm" type="button">仅纯佣</button>
+              </div>
             </div>
 
             <div class="deal-row-2" style="margin-top:2px">
@@ -240,13 +254,39 @@
 
             <div style="margin-top:9px" class="field-box">
               <label class="field-label" for="flatFeeInput">
-                <span>达人固定坑位费（纯佣填 0，支持本币 / 美元 / 人民币）</span>
+                <span>达人固定坑位费（默认自动带出本国货币 · 纯佣填 0）</span>
               </label>
               <div class="inline-fee-group">
-                <input id="flatFeeInput" class="deal-input" type="text" inputmode="decimal" placeholder="如 300" />
+                <input id="flatFeeInput" class="deal-input" type="text" inputmode="decimal" placeholder="纯佣填 0" />
                 <select id="flatFeeCurrSelect" class="deal-select"></select>
               </div>
               <div id="flatFeeConvertHint" class="field-helper highlight"></div>
+            </div>
+
+            <!-- NEW: KOL Ad-Boost / Spark Ads Traffic Budget (Rate % <-> Local Absolute Amount Auto-Sync) -->
+            <div class="ad-boost-box">
+              <div class="ad-boost-head">
+                <span>🚀 给达人配套投流（自动带出行业参考 · 费率与金额双向可改）</span>
+              </div>
+              <div class="ad-boost-grid">
+                <div class="field-box">
+                  <label class="field-label" for="kolAdBoostPctInput">
+                    <span>投流费率(%)</span>
+                    <span style="color:var(--accent)">占净销</span>
+                  </label>
+                  <input id="kolAdBoostPctInput" class="deal-input" type="text" inputmode="decimal" value="10" placeholder="如 10" />
+                </div>
+                <div class="field-box">
+                  <label class="field-label" for="kolAdBoostAmtInput">
+                    <span>或填投流绝对金额（默认本币）</span>
+                  </label>
+                  <div class="inline-fee-group">
+                    <input id="kolAdBoostAmtInput" class="deal-input" type="text" inputmode="decimal" placeholder="自动联动" />
+                    <select id="kolAdBoostCurrSelect" class="deal-select"></select>
+                  </div>
+                </div>
+              </div>
+              <div id="kolAdBoostHint" class="field-helper highlight" style="margin-top:4px"></div>
             </div>
 
             <div class="deal-row-3">
@@ -324,9 +364,18 @@
 
             <div class="stacked-module-box">
               <div class="module-step-label">
-                <span>① 目标经营国家（自动带出本国强制税率与币种）</span>
+                <span>① 目标大洲与经营国家（全球 5 大洲 · 45 国自动带出强制税率与本币）</span>
               </div>
-              <div id="vcCountryGrid" class="country-grid-noswipe"></div>
+              <div class="deal-row-2" style="margin-top:0">
+                <div class="field-box">
+                  <label class="field-label" for="vcContinentSelect">所属大洲 / 区域</label>
+                  <select id="vcContinentSelect" class="deal-select" style="width:100%"></select>
+                </div>
+                <div class="field-box">
+                  <label class="field-label" for="vcCountrySelect">目标经营国家 / 地区</label>
+                  <select id="vcCountrySelect" class="deal-select" style="width:100%"></select>
+                </div>
+              </div>
               <div class="currency-bar-row" style="margin-top:7px">
                 <select id="vcLocalCurrencySelect" class="deal-select"></select>
                 <span id="vcRatePill" class="currency-live-pill">1 CNY = --</span>
@@ -757,13 +806,14 @@
   <!-- Non-Occluding Bottom Toast (Supports Undo Delete) -->
   <div id="toast" class="toast"></div>
 
-  <script src="./currencies.js"></script>
-  <script src="./engine.js"></script>
-  <script src="./preloaded-catalog.js"></script>
-  <script src="./deal-engine.js"></script>
-  <script src="./valuechain-engine.js"></script>
-  <script src="./app.js"></script>
-  <script src="./deal-ui.js"></script>
-  <script src="./valuechain-ui.js"></script>
+  <script src="./currencies.js?v=3.1"></script>
+  <script src="./global-countries.js?v=3.1"></script>
+  <script src="./engine.js?v=3.1"></script>
+  <script src="./preloaded-catalog.js?v=3.1"></script>
+  <script src="./deal-engine.js?v=3.1"></script>
+  <script src="./valuechain-engine.js?v=3.1"></script>
+  <script src="./app.js?v=3.1"></script>
+  <script src="./deal-ui.js?v=3.1"></script>
+  <script src="./valuechain-ui.js?v=3.1"></script>
 </body>
 </html>
