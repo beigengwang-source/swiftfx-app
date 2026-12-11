@@ -96,6 +96,12 @@
     kolAdBoostPct: "10",
     kolAdBoostAmtExpr: "",
     adBoostCurrency: "VND",
+    dealScene: "single_kol", // "single_kol" | "live_session" | "batch_video"
+    creatorCount: "1",
+    subsidyMode: "pct", // "pct" | "amount"
+    totalSubsidyPct: "0",
+    totalSubsidyAmtExpr: "0",
+    brandSubsidySharePct: "50",
     sampleQty: "1",
     estGrossOrders: "80",
     // SPU Picker state
@@ -155,11 +161,26 @@
     dEls.costLocalHint = document.getElementById("costLocalHint");
 
     dEls.priceLocalInput = document.getElementById("priceLocalInput");
+    dEls.priceLocalLabel = document.getElementById("priceLocalLabel");
     dEls.priceLocalMag = document.getElementById("priceLocalMag");
     dEls.priceCnyInput = document.getElementById("priceCnyInput");
     dEls.multipleHint = document.getElementById("multipleHint");
 
+    dEls.dealSceneBar = document.getElementById("dealSceneBar");
+    dEls.creatorCountRow = document.getElementById("creatorCountRow");
+    dEls.creatorCountLabel = document.getElementById("creatorCountLabel");
+    dEls.creatorCountInput = document.getElementById("creatorCountInput");
+    dEls.creatorBatchHint = document.getElementById("creatorBatchHint");
+
+    dEls.subsidyQuickBar = document.getElementById("subsidyQuickBar");
+    dEls.totalSubsidyPctInput = document.getElementById("totalSubsidyPctInput");
+    dEls.totalSubsidyAmtInput = document.getElementById("totalSubsidyAmtInput");
+    dEls.brandSubsidyShareInput = document.getElementById("brandSubsidyShareInput");
+    dEls.platSubsidyShareBadge = document.getElementById("platSubsidyShareBadge");
+    dEls.subsidyLiveHint = document.getElementById("subsidyLiveHint");
+
     dEls.kolQuickModeBar = document.getElementById("kolQuickModeBar");
+    dEls.flatFeeLabel = document.getElementById("flatFeeLabel");
     dEls.flatFeeInput = document.getElementById("flatFeeInput");
     dEls.flatFeeCurrSelect = document.getElementById("flatFeeCurrSelect");
     dEls.flatFeeConvertHint = document.getElementById("flatFeeConvertHint");
@@ -168,7 +189,9 @@
     dEls.kolAdBoostCurrSelect = document.getElementById("kolAdBoostCurrSelect");
     dEls.kolAdBoostHint = document.getElementById("kolAdBoostHint");
     dEls.kolCommInput = document.getElementById("kolCommInput");
+    dEls.sampleQtyLabel = document.getElementById("sampleQtyLabel");
     dEls.sampleQtyInput = document.getElementById("sampleQtyInput");
+    dEls.estOrdersLabel = document.getElementById("estOrdersLabel");
     dEls.estOrdersInput = document.getElementById("estOrdersInput");
     dEls.platFeeInput = document.getElementById("platFeeInput");
     dEls.returnRateInput = document.getElementById("returnRateInput");
@@ -415,6 +438,12 @@
           kolAdBoostPct: dealState.kolAdBoostPct,
           kolAdBoostAmtExpr: dealState.kolAdBoostAmtExpr,
           adBoostCurrency: dealState.adBoostCurrency,
+          dealScene: dealState.dealScene,
+          creatorCount: dealState.creatorCount,
+          subsidyMode: dealState.subsidyMode,
+          totalSubsidyPct: dealState.totalSubsidyPct,
+          totalSubsidyAmtExpr: dealState.totalSubsidyAmtExpr,
+          brandSubsidySharePct: dealState.brandSubsidySharePct,
           sampleQty: dealState.sampleQty,
           estGrossOrders: dealState.estGrossOrders
         })
@@ -811,6 +840,18 @@
     if (document.activeElement !== dEls.priceLocalInput) {
       dEls.priceLocalInput.value = dealState.priceLocalExpr;
     }
+    if (dEls.creatorCountInput && document.activeElement !== dEls.creatorCountInput) {
+      dEls.creatorCountInput.value = dealState.creatorCount || "1";
+    }
+    if (dEls.totalSubsidyPctInput && document.activeElement !== dEls.totalSubsidyPctInput) {
+      dEls.totalSubsidyPctInput.value = dealState.totalSubsidyPct || "0";
+    }
+    if (dEls.totalSubsidyAmtInput && document.activeElement !== dEls.totalSubsidyAmtInput && dealState.totalSubsidyAmtExpr !== "") {
+      dEls.totalSubsidyAmtInput.value = dealState.totalSubsidyAmtExpr;
+    }
+    if (dEls.brandSubsidyShareInput && document.activeElement !== dEls.brandSubsidyShareInput) {
+      dEls.brandSubsidyShareInput.value = dealState.brandSubsidySharePct !== undefined ? dealState.brandSubsidySharePct : "50";
+    }
     if (document.activeElement !== dEls.flatFeeInput) {
       dEls.flatFeeInput.value = dealState.flatFeeExpr;
     }
@@ -870,11 +911,98 @@
       ? `${priceMag}`
       : `实时换算`;
 
+    // Scene UI sync (Single KOL / Live Session / Batch Short-Video Test)
+    const sceneVal = dealState.dealScene || "single_kol";
+    if (dEls.dealSceneBar) {
+      dEls.dealSceneBar.querySelectorAll("[data-deal-scene]").forEach((btn) => {
+        btn.classList.toggle("active", btn.getAttribute("data-deal-scene") === sceneVal);
+      });
+    }
+    const rawCreatorCnt = Math.max(1, Math.round(evaluateExpression(dealState.creatorCount || "1").value || 1));
+    const creatorCountVal = sceneVal === "single_kol" ? 1 : rawCreatorCnt;
+    if (dEls.creatorCountRow) {
+      dEls.creatorCountRow.classList.toggle("view-hidden", sceneVal === "single_kol");
+    }
+    if (dEls.creatorCountLabel) {
+      dEls.creatorCountLabel.textContent =
+        sceneVal === "live_session" ? "合作直播场次数" : "集中测品达人/视频数";
+    }
+    if (dEls.flatFeeLabel) {
+      dEls.flatFeeLabel.textContent =
+        sceneVal === "live_session"
+          ? "单场固定坑位/专场费（默认本币 · 纯佣填 0）"
+          : sceneVal === "batch_video"
+          ? "单人固定坑位/制作费（×达人数 · 纯佣填 0）"
+          : "达人固定坑位费（默认自动带出本国货币 · 纯佣填 0）";
+    }
+    if (dEls.sampleQtyLabel) {
+      dEls.sampleQtyLabel.textContent =
+        sceneVal === "live_session" ? "单场寄样(件)" : sceneVal === "batch_video" ? "单人寄样(件)" : "寄样(件)";
+    }
+    if (dEls.estOrdersLabel) {
+      dEls.estOrdersLabel.textContent =
+        sceneVal === "live_session" ? "整场总单量" : sceneVal === "batch_video" ? "整波总单量" : "预估单量";
+    }
+
+    // Bidirectional Sync for Platform Resource & Co-Funded Subsidy: Rate (%) <-> Per-Order Local Amount
+    const subDec = targetMeta.decimals === 0 ? 0 : 2;
+    let totalSubPctVal = 0;
+    let totalSubAmtVal = 0;
+    if (dealState.subsidyMode === "amount") {
+      totalSubAmtVal = Math.min(priceLocalVal, Math.max(0, evaluateExpression(dealState.totalSubsidyAmtExpr).value));
+      totalSubPctVal = priceLocalVal > 0 ? (totalSubAmtVal / priceLocalVal) * 100 : 0;
+      dealState.totalSubsidyPct = totalSubPctVal > 0 ? String(Number(totalSubPctVal.toFixed(1))) : "0";
+      if (dEls.totalSubsidyPctInput && document.activeElement !== dEls.totalSubsidyPctInput) {
+        dEls.totalSubsidyPctInput.value = dealState.totalSubsidyPct;
+      }
+    } else {
+      totalSubPctVal = Math.min(95, Math.max(0, evaluateExpression(dealState.totalSubsidyPct).value));
+      totalSubAmtVal = priceLocalVal * (totalSubPctVal / 100);
+      dealState.totalSubsidyAmtExpr = totalSubAmtVal > 0 ? String(Number(totalSubAmtVal.toFixed(subDec))) : "0";
+      if (dEls.totalSubsidyAmtInput && document.activeElement !== dEls.totalSubsidyAmtInput) {
+        dEls.totalSubsidyAmtInput.value = dealState.totalSubsidyAmtExpr;
+      }
+    }
+
+    const brandSubShareVal = Math.min(
+      100,
+      Math.max(
+        0,
+        dealState.brandSubsidySharePct !== "" && dealState.brandSubsidySharePct !== undefined
+          ? evaluateExpression(dealState.brandSubsidySharePct).value
+          : 50
+      )
+    );
+    const platSubShareVal = 100 - brandSubShareVal;
+    if (dEls.platSubsidyShareBadge) {
+      dEls.platSubsidyShareBadge.textContent =
+        totalSubPctVal > 0.01
+          ? `🎁 平台资源出资 ${platSubShareVal.toFixed(0)}%`
+          : `🎁 平台出资 ${platSubShareVal.toFixed(0)}% (待设补贴)`;
+    }
+    if (dEls.priceLocalLabel) {
+      dEls.priceLocalLabel.textContent =
+        totalSubPctVal > 0.01 ? "活动前标价/原价(本币)" : "日常标价/到手价(本币)";
+    }
+    if (dEls.subsidyQuickBar) {
+      dEls.subsidyQuickBar.querySelectorAll("[data-sub-q]").forEach((btn) => {
+        const sq = btn.getAttribute("data-sub-q");
+        const isNone = totalSubPctVal <= 0.01;
+        const active =
+          (sq === "none" && isNone) ||
+          (!isNone && sq === "50_50" && Math.abs(brandSubShareVal - 50) < 0.5) ||
+          (!isNone && sq === "plat_70" && Math.abs(brandSubShareVal - 30) < 0.5) ||
+          (!isNone && sq === "brand_100" && Math.abs(brandSubShareVal - 100) < 0.5);
+        btn.classList.toggle("active", active);
+      });
+    }
+
     // Locked / Unauthenticated state
     if (role === "none") {
       dEls.multipleHint.textContent = "请先解锁授权密钥";
       dEls.flatFeeConvertHint.textContent = "";
       if (dEls.kolAdBoostHint) dEls.kolAdBoostHint.textContent = "";
+      if (dEls.subsidyLiveHint) dEls.subsidyLiveHint.textContent = "";
       dEls.verdictBanner.className = "verdict-banner pending";
       dEls.verdictTitle.textContent = "🔐 请先输入授权密钥激活测算";
       dEls.verdictAdvice.textContent = "在上方输入管理密钥（全权限）或一线谈单密钥（ROI脱敏权限），或直接点击飞书专属激活链接即可开启测算。";
@@ -892,9 +1020,13 @@
     const sampleQtyVal = evaluateExpression(dealState.sampleQty).value;
     const estOrdersVal = Math.max(0, evaluateExpression(dealState.estGrossOrders).value);
 
-    // Bidirectional Sync for KOL Ad-Boost: Rate (%) <-> Absolute Amount (Default Local Currency!)
+    // Realized pre-commission settled revenue per unit after Brand-Borne Subsidy
+    const brandSubUnitLocalPreview = totalSubAmtVal * (brandSubShareVal / 100);
+    const settledRevLocalPreview = Math.max(0, priceLocalVal - brandSubUnitLocalPreview);
+
+    // Bidirectional Sync for KOL Ad-Boost: Rate (%) <-> Absolute Amount (on Settled Net GMV!)
     const estNetUnitsPreview = estOrdersVal * (1 - retPctVal / 100);
-    const estNetGmvCnyPreview = cnyToLocal > 0 ? estNetUnitsPreview * (priceLocalVal / cnyToLocal) : 0;
+    const estNetGmvCnyPreview = cnyToLocal > 0 ? estNetUnitsPreview * (settledRevLocalPreview / cnyToLocal) : 0;
     const boostCurr = dealState.adBoostCurrency || targetCode;
     const boostMeta = CURRENCY_MAP[boostCurr] || targetMeta;
     const cnyToBoostCurr = convertCurrency(1, "CNY", boostCurr, rates);
@@ -940,9 +1072,15 @@
 
       const liteRes = calculateKolDealLite(
         {
+          dealScene: sceneVal,
+          creatorCount: creatorCountVal,
           guardRefCny: dealState.selectedGuardRef,
           targetCurrency: targetCode,
           priceLocal: priceLocalVal,
+          subsidyMode: dealState.subsidyMode,
+          totalSubsidyPct: totalSubPctVal,
+          totalSubsidyAmountLocal: totalSubAmtVal,
+          brandSubsidySharePct: brandSubShareVal,
           platformFeePct: platPctVal,
           returnCancelPct: retPctVal,
           flatFeeAmount: flatFeeVal,
@@ -969,17 +1107,31 @@
         return;
       }
 
+      if (dEls.creatorBatchHint && sceneVal !== "single_kol") {
+        const unitLabel = sceneVal === "live_session" ? "场直播" : "位达人";
+        dEls.creatorBatchHint.textContent = `合计 ${liteRes.creatorCount} ${unitLabel} · 总寄样 ${liteRes.sampleQty} 件 · ${sceneVal === "live_session" ? "场均" : "人均"}目标 ${liteRes.perCreatorEstOrders.toFixed(1)} 单`;
+      }
+
+      if (dEls.subsidyLiveHint) {
+        if (liteRes.totalSubsidyPct > 0.01) {
+          dEls.subsidyLiveHint.textContent =
+            `粉丝券后实付 ${targetMeta.symbol}${formatCurrencyAmount(liteRes.fanPaidLocal, targetMeta)} ｜ 平台补 ${targetMeta.symbol}${formatCurrencyAmount(liteRes.platSubsidyUnitLocal, targetMeta)} + 我方担 ${targetMeta.symbol}${formatCurrencyAmount(liteRes.brandSubsidyUnitLocal, targetMeta)}/单（整波我方承担补贴 ¥${formatCurrencyAmount(liteRes.totalBrandSubsidyCny, cnyMeta)}，占含补净收 ${liteRes.brandSubOfRevPct.toFixed(1)}%）`;
+        } else {
+          dEls.subsidyLiveHint.textContent = "当前无额外补贴（粉丝实付 = 日常标价）；直播券或平台活动资源可在上方填补贴与分摊";
+        }
+      }
+
       const flatLocMag = formatChineseMagnitude(liteRes.flatFeeLocal, targetMeta.unitHint);
       dEls.flatFeeConvertHint.textContent =
         flatFeeVal > 0
-          ? `折合 ¥${formatCurrencyAmount(liteRes.flatFeeCny, cnyMeta)} / ${targetMeta.symbol}${formatCurrencyAmount(liteRes.flatFeeLocal, targetMeta)} ${targetCode}${flatLocMag ? ` [${flatLocMag}]` : ""}`
+          ? `${liteRes.creatorCount > 1 ? `${liteRes.creatorCount}人/场合计 ` : ""}折合 ¥${formatCurrencyAmount(liteRes.flatFeeCny, cnyMeta)} / ${targetMeta.symbol}${formatCurrencyAmount(liteRes.flatFeeLocal, targetMeta)} ${targetCode}${flatLocMag ? ` [${flatLocMag}]` : ""}`
           : "0 坑位费（纯佣金合作）";
 
       if (dEls.kolAdBoostHint) {
         const boostLocMag = formatChineseMagnitude(liteRes.adBoostLocal, targetMeta.unitHint);
         dEls.kolAdBoostHint.textContent =
           liteRes.adBoostCny > 0
-            ? `配套投流 ≈ ${targetMeta.symbol}${formatCurrencyAmount(liteRes.adBoostLocal, targetMeta)}${boostLocMag ? ` [${boostLocMag}]` : ""}（折 ¥${formatCurrencyAmount(liteRes.adBoostCny, cnyMeta)} · 占净销 ${liteRes.adBoostPct.toFixed(1)}%）`
+            ? `配套投流 ≈ ${targetMeta.symbol}${formatCurrencyAmount(liteRes.adBoostLocal, targetMeta)}${boostLocMag ? ` [${boostLocMag}]` : ""}（折 ¥${formatCurrencyAmount(liteRes.adBoostCny, cnyMeta)} · 占含补净收 ${liteRes.adBoostPct.toFixed(1)}%）`
             : "0 配套投流（纯达人自然流量测算）";
       }
 
@@ -988,28 +1140,34 @@
       dEls.verdictAdvice.textContent = liteRes.verdictAdvice;
 
       const roasStr = liteRes.estBookRoas !== null ? `${liteRes.estBookRoas.toFixed(2)}x` : "纯自然/0费";
-      const reqRoasStr = liteRes.requiredBookRoas !== null ? `≥ ${liteRes.requiredBookRoas.toFixed(1)}x` : "售价未达底线";
+      const reqRoasStr = liteRes.requiredBookRoas !== null ? `≥ ${liteRes.requiredBookRoas.toFixed(1)}x` : "补贴/售价未达底线";
       const roasCls =
         liteRes.verdict === "healthy" ? "pos" : liteRes.verdict === "loss_unit" || liteRes.verdict === "loss_volume" ? "neg" : "";
 
       // Strictly Option 2: ONLY Estimated Book ROAS vs Required Target ROAS Line!
       dEls.kpiGrid.innerHTML = `
         <div class="kpi-box">
-          <div class="kpi-label">预估综合净销 ROAS（含投流）</div>
+          <div class="kpi-label">预估含补净销 ROAS（含投流）</div>
           <div class="kpi-main ${roasCls}">${roasStr}</div>
-          <div class="kpi-sub">扣退净销 ÷ (坑位+佣金+配套投流)</div>
+          <div class="kpi-sub">含补净收 ÷ (坑位+佣金+配套投流)</div>
         </div>
         <div class="kpi-box">
           <div class="kpi-label">公司要求达标 ROAS 线</div>
           <div class="kpi-main">${reqRoasStr}</div>
-          <div class="kpi-sub">需达到该综合 ROAS 门槛方可签约</div>
+          <div class="kpi-sub">已计入我方共担补贴(${liteRes.brandSubsidySharePct.toFixed(0)}%)影响</div>
         </div>
       `;
 
       const netGmvLocMag = formatChineseMagnitude(liteRes.estNetGmvLocal, targetMeta.unitHint);
+      const liteSubRows =
+        liteRes.totalSubsidyPct > 0.01
+          ? `<div class="bd-line"><span>粉丝券后实付净额 vs 平台资源补贴(+¥${liteRes.totalPlatSubsidyCny.toFixed(0)})</span><strong>实付 ¥${formatCurrencyAmount(liteRes.estFanPaidNetGmvCny, cnyMeta)}</strong></div>
+             <div class="bd-line"><span>💸 我方承担补贴费用（占总补贴 ${liteRes.brandSubsidySharePct.toFixed(0)}% · 占含补净收 ${liteRes.brandSubOfRevPct.toFixed(1)}%）</span><strong style="color:var(--amber)">¥${formatCurrencyAmount(liteRes.totalBrandSubsidyCny, cnyMeta)}</strong></div>`
+          : "";
       dEls.dealBreakdown.innerHTML = `
-        <div class="bd-line"><span>预估下单 ${liteRes.estGrossOrders} 件 → 扣 ${liteRes.returnCancelPct}% 退取后净成交</span><strong>${liteRes.estNetUnits.toFixed(1)} 件</strong></div>
-        <div class="bd-line"><span>预估扣退净成交额（Net GMV）</span><strong>¥${formatCurrencyAmount(liteRes.estNetGmvCny, cnyMeta)}（${targetMeta.symbol}${formatCurrencyAmount(liteRes.estNetGmvLocal, targetMeta)}${netGmvLocMag ? ` · ${netGmvLocMag}` : ""}）</strong></div>
+        <div class="bd-line"><span>预估下单 ${liteRes.estGrossOrders} 件${liteRes.creatorCount > 1 ? ` (${liteRes.creatorCount}人/场)` : ""} → 扣 ${liteRes.returnCancelPct}% 退取后净成交</span><strong>${liteRes.estNetUnits.toFixed(1)} 件</strong></div>
+        <div class="bd-line"><span>商家扣退含补净营收（Settled Net Rev）</span><strong>¥${formatCurrencyAmount(liteRes.estNetGmvCny, cnyMeta)}（${targetMeta.symbol}${formatCurrencyAmount(liteRes.estNetGmvLocal, targetMeta)}${netGmvLocMag ? ` · ${netGmvLocMag}` : ""}）</strong></div>
+        ${liteSubRows}
         <div class="bd-line"><span>达人+投流总费用（达人费 ¥${liteRes.kolOnlySpendCny.toFixed(0)} + 投流 ¥${liteRes.adBoostCny.toFixed(0)}）</span><strong>¥${formatCurrencyAmount(liteRes.directKolSpendCny, cnyMeta)}</strong></div>
       `;
 
@@ -1033,9 +1191,15 @@
 
     const result = calculateKolDeal(
       {
+        dealScene: sceneVal,
+        creatorCount: creatorCountVal,
         costCny: costCnyVal,
         targetCurrency: targetCode,
         priceLocal: priceLocalVal,
+        subsidyMode: dealState.subsidyMode,
+        totalSubsidyPct: totalSubPctVal,
+        totalSubsidyAmountLocal: totalSubAmtVal,
+        brandSubsidySharePct: brandSubShareVal,
         platformFeePct: platPctVal,
         returnCancelPct: retPctVal,
         flatFeeAmount: flatFeeVal,
@@ -1066,20 +1230,44 @@
 
     dEls.multipleHint.textContent =
       result.pricingMultiple > 0
-        ? `定价倍率：${result.pricingMultiple.toFixed(2)}x 结算价`
+        ? result.totalSubsidyPct > 0.01
+          ? `标价 ${result.origPricingMultiple.toFixed(2)}x → 扣我方补后 ${result.pricingMultiple.toFixed(2)}x 结算价`
+          : `定价倍率：${result.pricingMultiple.toFixed(2)}x 结算价`
         : "请输入售价";
+
+    if (dEls.creatorBatchHint && sceneVal !== "single_kol") {
+      const unitLabel = sceneVal === "live_session" ? "场直播" : "位测品达人";
+      dEls.creatorBatchHint.textContent = `合计 ${result.creatorCount} ${unitLabel} · 总固定费 ¥${result.flatFeeCny.toFixed(0)} · 总寄样 ${result.sampleQty} 件(¥${result.sampleCostCny.toFixed(0)}) · ${sceneVal === "live_session" ? "场均" : "人均"}目标 ${result.perCreatorEstOrders.toFixed(1)} 单`;
+    }
+
+    if (dEls.subsidyLiveHint) {
+      if (result.totalSubsidyPct > 0.01) {
+        const maxCeilTxt =
+          result.maxBrandSubsidySharePct === null
+            ? ""
+            : result.maxBrandSubsidySharePct >= 100
+            ? " · 保本可担 100%"
+            : result.maxBrandSubsidySharePct >= 0
+            ? ` · 保本我方最多担 ≤ ${result.maxBrandSubsidySharePct.toFixed(1)}%`
+            : " · ⚠️ 平台全补100%仍亏";
+        dEls.subsidyLiveHint.textContent =
+          `粉丝实付 ${targetMeta.symbol}${formatCurrencyAmount(result.fanPaidLocal, targetMeta)} (¥${result.fanPaidCny.toFixed(2)}) ｜ 平台补 ${targetMeta.symbol}${formatCurrencyAmount(result.platSubsidyUnitLocal, targetMeta)} + 我方担 ${targetMeta.symbol}${formatCurrencyAmount(result.brandSubsidyUnitLocal, targetMeta)}/单（整波我方承担 ¥${formatCurrencyAmount(result.totalBrandSubsidyCny, cnyMeta)}，占含补净收 ${result.brandSubOfRevPct.toFixed(1)}%${maxCeilTxt}）`;
+      } else {
+        dEls.subsidyLiveHint.textContent = "当前无额外补贴（粉丝实付 = 日常标价）；直播闪购券或平台资源共担可在上方输入";
+      }
+    }
 
     const flatLocMag = formatChineseMagnitude(result.flatFeeLocal, targetMeta.unitHint);
     dEls.flatFeeConvertHint.textContent =
       flatFeeVal > 0
-        ? `折合 ¥${formatCurrencyAmount(result.flatFeeCny, cnyMeta)} / $${result.flatFeeUsd.toFixed(1)} / ${targetMeta.symbol}${formatCurrencyAmount(result.flatFeeLocal, targetMeta)} ${targetCode}${flatLocMag ? ` [${flatLocMag}]` : ""}`
+        ? `${result.creatorCount > 1 ? `${result.creatorCount}人/场合计 ` : ""}折合 ¥${formatCurrencyAmount(result.flatFeeCny, cnyMeta)} / $${result.flatFeeUsd.toFixed(1)} / ${targetMeta.symbol}${formatCurrencyAmount(result.flatFeeLocal, targetMeta)} ${targetCode}${flatLocMag ? ` [${flatLocMag}]` : ""}`
         : "0 坑位费（纯佣金带货模式）";
 
     if (dEls.kolAdBoostHint) {
       const boostLocMag = formatChineseMagnitude(result.adBoostLocal, targetMeta.unitHint);
       dEls.kolAdBoostHint.textContent =
         result.adBoostCny > 0
-          ? `配套投流 ≈ ${targetMeta.symbol}${formatCurrencyAmount(result.adBoostLocal, targetMeta)}${boostLocMag ? ` [${boostLocMag}]` : ""}（折 ¥${formatCurrencyAmount(result.adBoostCny, cnyMeta)} · 占扣退净销 ${result.adBoostPct.toFixed(1)}%）`
+          ? `配套投流 ≈ ${targetMeta.symbol}${formatCurrencyAmount(result.adBoostLocal, targetMeta)}${boostLocMag ? ` [${boostLocMag}]` : ""}（折 ¥${formatCurrencyAmount(result.adBoostCny, cnyMeta)} · 占含补净收 ${result.adBoostPct.toFixed(1)}%）`
           : "0 配套投流（纯达人自然流量测算）";
     }
 
@@ -1099,8 +1287,8 @@
       : `${result.breakEvenGrossUnits} 件`;
 
     const beSub = result.isUnitNegative
-      ? "单件边际亏损，需提价或降佣"
-      : `扣退净成交 ≥ ${result.breakEvenNetUnits} 件 · 保本净销 ¥${formatCurrencyAmount(result.breakEvenNetGmvCny, cnyMeta)}`;
+      ? "单件边际亏损，需提价或降补贴/佣金"
+      : `扣退净成交 ≥ ${result.breakEvenNetUnits} 件${result.creatorCount > 1 ? ` (场/人均 ≥ ${(result.breakEvenGrossUnits / result.creatorCount).toFixed(1)} 单)` : ""} · 保本净销 ¥${formatCurrencyAmount(result.breakEvenNetGmvCny, cnyMeta)}`;
 
     const roasText = result.estBookRoas !== null ? `${result.estBookRoas.toFixed(2)}x` : "纯自然/0费";
     const beRoasSub =
@@ -1109,13 +1297,16 @@
         : "无固定坑位费门槛";
 
     const unitCls = result.unitMarginCny > 0 ? "pos" : "neg";
-    const maxFeeMag = formatChineseMagnitude(result.maxFlatFeeLocal, targetMeta.unitHint);
+    const subProfitSub =
+      result.totalBrandSubsidyCny > 0
+        ? `<br>已扣我方补贴 ¥${result.totalBrandSubsidyCny.toFixed(0)} (净利影响 -¥${result.netProfitErodedByBrandSubCny.toFixed(0)})`
+        : "";
 
     dEls.kpiGrid.innerHTML = `
       <div class="kpi-box">
-        <div class="kpi-label">本单预计净赚/净亏（扣全成本）</div>
+        <div class="kpi-label">预计净赚/净亏（扣补贴与全成本）</div>
         <div class="kpi-main ${profitCls}">${profitSign}¥${formatCurrencyAmount(result.estNetProfitCny, cnyMeta)}</div>
-        <div class="kpi-sub">${targetMeta.symbol}${profitLocStr}${profitLocMag ? ` (${profitLocMag})` : ""}<br>净利率 ${result.estNetProfitMarginPct.toFixed(1)}%</div>
+        <div class="kpi-sub">${targetMeta.symbol}${profitLocStr}${profitLocMag ? ` (${profitLocMag})` : ""}<br>含补净利率 ${result.estNetProfitMarginPct.toFixed(1)}%${subProfitSub}</div>
       </div>
       <div class="kpi-box">
         <div class="kpi-label">保本底线销量（含${result.returnCancelPct}%退取缓冲）</div>
@@ -1123,22 +1314,28 @@
         <div class="kpi-sub">${beSub}</div>
       </div>
       <div class="kpi-box">
-        <div class="kpi-label">预估综合净销 ROAS（净销÷达人及投流）</div>
+        <div class="kpi-label">预估综合净销 ROAS（含补净销÷达人投流）</div>
         <div class="kpi-main">${roasText}</div>
-        <div class="kpi-sub">${beRoasSub}<br>综合净利回报率: ${result.estProfitRoiPct !== null ? result.estProfitRoiPct.toFixed(1) + "%" : "不适用"}</div>
+        <div class="kpi-sub">${beRoasSub}${result.totalBrandSubsidyCny > 0 && result.estAllInRoas !== null ? `<br>含我方补贴全口径费效: ${result.estAllInRoas.toFixed(2)}x` : `<br>综合净利回报率: ${result.estProfitRoiPct !== null ? result.estProfitRoiPct.toFixed(1) + "%" : "不适用"}`}</div>
       </div>
       <div class="kpi-box">
-        <div class="kpi-label">单件边际毛利（未摊固定投入前）</div>
+        <div class="kpi-label">单件边际毛利（扣我方补贴后）</div>
         <div class="kpi-main ${unitCls}">¥${result.unitMarginCny.toFixed(2)}</div>
-        <div class="kpi-sub">${targetMeta.symbol}${formatCurrencyAmount(result.unitMarginLocal, targetMeta)} (${result.unitMarginPct.toFixed(1)}%)<br>该量保本坑位上限: ${targetMeta.symbol}${formatCurrencyAmount(result.maxFlatFeeLocal, targetMeta)} (¥${result.maxFlatFeeCny.toFixed(0)})</div>
+        <div class="kpi-sub">${targetMeta.symbol}${formatCurrencyAmount(result.unitMarginLocal, targetMeta)} (${result.unitMarginPct.toFixed(1)}%)<br>该量总坑位上限: ${targetMeta.symbol}${formatCurrencyAmount(result.maxFlatFeeLocal, targetMeta)} (¥${result.maxFlatFeeCny.toFixed(0)})</div>
       </div>
     `;
 
     const netGmvLocMag = formatChineseMagnitude(result.estNetGmvLocal, targetMeta.unitHint);
+    const fullSubRows =
+      result.totalSubsidyPct > 0.01
+        ? `<div class="bd-line"><span>🎁 平台资源补贴出资（占总补贴 ${result.platSubsidySharePct.toFixed(0)}% · 粉丝实付净额 ¥${formatCurrencyAmount(result.estFanPaidNetGmvCny, cnyMeta)}）</span><strong style="color:var(--green)">+¥${formatCurrencyAmount(result.totalPlatSubsidyCny, cnyMeta)}</strong></div>
+           <div class="bd-line"><span>💸 我方承担补贴成本（占总补贴 ${result.brandSubsidySharePct.toFixed(0)}% · 占含补净收 ${result.brandSubOfRevPct.toFixed(1)}%）</span><strong style="color:var(--amber)">¥${formatCurrencyAmount(result.totalBrandSubsidyCny, cnyMeta)}</strong></div>`
+        : "";
     dEls.dealBreakdown.innerHTML = `
-      <div class="bd-line"><span>预估下单 ${result.estGrossOrders} 件 → 扣 ${result.returnCancelPct}% 退取后净成交</span><strong>${result.estNetUnits.toFixed(1)} 件</strong></div>
-      <div class="bd-line"><span>预估扣退净成交额（Net GMV）</span><strong>¥${formatCurrencyAmount(result.estNetGmvCny, cnyMeta)}（${targetMeta.symbol}${formatCurrencyAmount(result.estNetGmvLocal, targetMeta)}${netGmvLocMag ? ` · ${netGmvLocMag}` : ""}）</strong></div>
-      <div class="bd-line"><span>达人+投流总投入（坑位 ¥${result.flatFeeCny.toFixed(0)} + 佣金 ¥${(result.estNetUnits * result.kolCommUnitCny).toFixed(0)} + 投流 ¥${result.adBoostCny.toFixed(0)} + 寄样 ¥${result.sampleCostCny.toFixed(0)}）</span><strong>¥${formatCurrencyAmount(result.totalKolSpendCny, cnyMeta)}</strong></div>
+      <div class="bd-line"><span>预估下单 ${result.estGrossOrders} 件${result.creatorCount > 1 ? ` (${result.creatorCount}人/场)` : ""} → 扣 ${result.returnCancelPct}% 退取后净成交</span><strong>${result.estNetUnits.toFixed(1)} 件</strong></div>
+      <div class="bd-line"><span>商家扣退含补净营收（Settled Net Rev）</span><strong>¥${formatCurrencyAmount(result.estNetGmvCny, cnyMeta)}（${targetMeta.symbol}${formatCurrencyAmount(result.estNetGmvLocal, targetMeta)}${netGmvLocMag ? ` · ${netGmvLocMag}` : ""}）</strong></div>
+      ${fullSubRows}
+      <div class="bd-line"><span>达人+投流总投入（总坑位 ¥${result.flatFeeCny.toFixed(0)} + 佣金 ¥${(result.estNetUnits * result.kolCommUnitCny).toFixed(0)} + 投流 ¥${result.adBoostCny.toFixed(0)} + 寄样${result.sampleQty}件 ¥${result.sampleCostCny.toFixed(0)}）</span><strong>¥${formatCurrencyAmount(result.totalKolSpendCny, cnyMeta)}</strong></div>
       <div class="bd-line"><span>产品总结算成本（${result.estNetUnits.toFixed(1)} 净成交件 × ¥${result.costCny.toFixed(2)}）</span><strong>¥${formatCurrencyAmount(result.estNetUnits * result.costCny, cnyMeta)}</strong></div>
     `;
 
@@ -1167,18 +1364,29 @@
     if (locTier > 0) starTags.push(`${cInfo.name}热销${locTier === 3 ? "TOP5" : locTier === 2 ? "TOP10" : "TOP15"}`);
     if (dealState.selectedCnTier > 0) starTags.push(`国内热销${dealState.selectedCnTier === 3 ? "TOP5" : dealState.selectedCnTier === 2 ? "TOP10" : "TOP15"}`);
     const starSuffix = starTags.length ? ` [${starTags.join(" · ")}]` : "";
+    const sceneLabel =
+      r.dealScene === "live_session"
+        ? `达人直播场次（${r.creatorCount} 场）`
+        : r.dealScene === "batch_video"
+        ? `批量短视频集中测品（${r.creatorCount} 人/条）`
+        : "单达人谈单";
+    const subLine =
+      r.totalSubsidyPct > 0.01
+        ? `• 平台补贴共担：总补贴 ${r.totalSubsidyPct.toFixed(1)}%（粉丝实付 ${tm.symbol}${formatCurrencyAmount(r.fanPaidLocal, tm)}）｜ 平台出资 ${r.platSubsidySharePct.toFixed(0)}%（+¥${r.totalPlatSubsidyCny.toFixed(0)}）+ 我方承担 ${r.brandSubsidySharePct.toFixed(0)}%（¥${r.totalBrandSubsidyCny.toFixed(0)}，占含补净收 ${r.brandSubOfRevPct.toFixed(1)}%）`
+        : null;
 
     // Option 2 Strict Desensitized Copy Card (Zero settlement cost, zero profit/margin, zero break-even volume!)
     if (r.mode === "lite") {
       const liteLines = [
-        `【KOL/KOC 合作 ROI 达标测算卡】`,
+        `【KOL/直播/测品 ROI 达标测算卡 · ${sceneLabel}】`,
         `• 产品：${dealState.selectedTitle}${starSuffix}`,
         `• 站点/汇率：${cInfo.flag} ${cInfo.name}（1 CNY = ${formatRateNumber(r.cnyToLocal)} ${r.targetCurrency} · 平台费率 ${r.platformFeePct}% · 退取率 ${r.returnCancelPct}%）`,
-        `• 粉丝成交价：${tm.symbol}${formatCurrencyAmount(r.priceLocal, tm)} ${r.targetCurrency}（折 ¥${r.priceCny.toFixed(2)}）`,
-        `• 达人条件：坑位费 ${r.flatFeeAmount} ${r.flatFeeCurrency} + 佣金 ${r.kolCommissionPct}% + 配套投流 ${r.adBoostPct.toFixed(1)}%（${tm.symbol}${formatCurrencyAmount(r.adBoostLocal, tm)}）+ 寄样 ${r.sampleQty} 件（预估下单 ${r.estGrossOrders} 件）`,
+        `• 日常标价：${tm.symbol}${formatCurrencyAmount(r.origPriceLocal, tm)} ${r.targetCurrency}（折 ¥${r.origPriceCny.toFixed(2)}）`,
+        ...(subLine ? [subLine] : []),
+        `• 达人条件：总坑位费 ${r.flatFeeAmount} ${r.flatFeeCurrency} + 佣金 ${r.kolCommissionPct}% + 配套投流 ${r.adBoostPct.toFixed(1)}%（${tm.symbol}${formatCurrencyAmount(r.adBoostLocal, tm)}）+ 总寄样 ${r.sampleQty} 件（预估下单 ${r.estGrossOrders} 件）`,
         `------------------------`,
-        `• 预估扣退净成交额：¥${formatCurrencyAmount(r.estNetGmvCny, cm)}（${tm.symbol}${formatCurrencyAmount(r.estNetGmvLocal, tm)}）`,
-        `• 预估综合净销 ROAS：${r.estBookRoas !== null ? r.estBookRoas.toFixed(2) + "x" : "纯自然/0费"}（公司要求达标线：${r.requiredBookRoas !== null ? "≥ " + r.requiredBookRoas.toFixed(1) + "x" : "未达售价底线"}）`,
+        `• 预估含补净成交额：¥${formatCurrencyAmount(r.estNetGmvCny, cm)}（${tm.symbol}${formatCurrencyAmount(r.estNetGmvLocal, tm)}）`,
+        `• 预估综合净销 ROAS：${r.estBookRoas !== null ? r.estBookRoas.toFixed(2) + "x" : "纯自然/0费"}（公司要求达标线：${r.requiredBookRoas !== null ? "≥ " + r.requiredBookRoas.toFixed(1) + "x" : "未达底线"}）`,
         `• 系统判定：${r.verdictTitle}`
       ];
       window.SwiftFXApp.copyText(liteLines.join("\n"), "已复制谈单 ROI 测算卡（脱敏合规版）");
@@ -1188,19 +1396,20 @@
     // Full Management Copy Card
     const sign = r.estNetProfitCny >= 0 ? "+" : "";
     const fullLines = [
-      `【KOL/KOC 谈单毛利与 ROI 测算卡（管理全权限版）】`,
+      `【KOL/直播/测品毛利与补贴共担测算卡 · ${sceneLabel}】`,
       `• 产品：${dealState.selectedTitle}${starSuffix}（结算价 ¥${r.costCny.toFixed(2)} ≈ ${tm.symbol}${formatCurrencyAmount(r.costLocal, tm)}）`,
       `• 站点/汇率：${cInfo.flag} ${cInfo.name}（1 CNY = ${formatRateNumber(r.cnyToLocal)} ${r.targetCurrency} · 平台扣点 ${r.platformFeePct}% · 退取率 ${r.returnCancelPct}%）`,
-      `• 粉丝成交价：${tm.symbol}${formatCurrencyAmount(r.priceLocal, tm)} ${r.targetCurrency}（折 ¥${r.priceCny.toFixed(2)} · 倍率 ${r.pricingMultiple.toFixed(2)}x）`,
-      `• 达人及投流条件：坑位费 ${r.flatFeeAmount} ${r.flatFeeCurrency}（折 ¥${r.flatFeeCny.toFixed(0)}）+ 佣金 ${r.kolCommissionPct}% + 配套投流 ${r.adBoostPct.toFixed(1)}%（${tm.symbol}${formatCurrencyAmount(r.adBoostLocal, tm)} / ¥${r.adBoostCny.toFixed(0)}）+ 寄样 ${r.sampleQty} 件`,
+      `• 日常标价：${tm.symbol}${formatCurrencyAmount(r.origPriceLocal, tm)} ${r.targetCurrency}（折 ¥${r.origPriceCny.toFixed(2)} · 含补实收倍率 ${r.pricingMultiple.toFixed(2)}x）`,
+      ...(subLine ? [subLine] : []),
+      `• 达人及投流条件：总坑位费 ${r.flatFeeAmount} ${r.flatFeeCurrency}（折 ¥${r.flatFeeCny.toFixed(0)}）+ 佣金 ${r.kolCommissionPct}% + 配套投流 ${r.adBoostPct.toFixed(1)}%（${tm.symbol}${formatCurrencyAmount(r.adBoostLocal, tm)} / ¥${r.adBoostCny.toFixed(0)}）+ 总寄样 ${r.sampleQty} 件`,
       `------------------------`,
-      `• 单件边际毛利：¥${r.unitMarginCny.toFixed(2)}（${r.unitMarginPct.toFixed(1)}%）`,
-      `• 保本底线：须下单 ≥ ${r.breakEvenGrossUnits} 件（净成交 ${r.breakEvenNetUnits} 件 · 综合保本 ROAS ${r.breakEvenBookRoas !== null ? r.breakEvenBookRoas.toFixed(2) + "x" : "首单即赚"}）`,
-      `• 预估 ${r.estGrossOrders} 单结果：净成交额 ¥${formatCurrencyAmount(r.estNetGmvCny, cm)} ｜ 综合净销 ROAS ${r.estBookRoas !== null ? r.estBookRoas.toFixed(2) + "x" : "--"}`,
-      `• 预计扣全成本净利：${sign}¥${formatCurrencyAmount(r.estNetProfitCny, cm)}（净利率 ${r.estNetProfitMarginPct.toFixed(1)}% · 该量保本最高坑位上限 ${tm.symbol}${formatCurrencyAmount(r.maxFlatFeeLocal, tm)} / ¥${r.maxFlatFeeCny.toFixed(0)}）`,
+      `• 单件边际毛利（扣我方补贴后）：¥${r.unitMarginCny.toFixed(2)}（${r.unitMarginPct.toFixed(1)}%）`,
+      `• 保本底线：须下单 ≥ ${r.breakEvenGrossUnits} 件（净成交 ${r.breakEvenNetUnits} 件 · 保本净销 ROAS ${r.breakEvenBookRoas !== null ? r.breakEvenBookRoas.toFixed(2) + "x" : "首单即赚"}）`,
+      `• 预估 ${r.estGrossOrders} 单结果：含补净营收 ¥${formatCurrencyAmount(r.estNetGmvCny, cm)} ｜ 综合净销 ROAS ${r.estBookRoas !== null ? r.estBookRoas.toFixed(2) + "x" : "--"}`,
+      `• 预计扣补贴与全成本净利：${sign}¥${formatCurrencyAmount(r.estNetProfitCny, cm)}（净利率 ${r.estNetProfitMarginPct.toFixed(1)}% · 总坑位上限 ${tm.symbol}${formatCurrencyAmount(r.maxFlatFeeLocal, tm)} / ¥${r.maxFlatFeeCny.toFixed(0)}）`,
       `• 判定：${r.verdictTitle}`
     ];
-    window.SwiftFXApp.copyText(fullLines.join("\n"), "已复制完整谈单毛利与 ROI 测算卡");
+    window.SwiftFXApp.copyText(fullLines.join("\n"), "已复制完整谈单毛利与补贴测算卡");
   }
 
   // =========================================================================
@@ -1599,7 +1808,7 @@
           </button>
         `
         }
-        <button id="btnForceUiUpgrade" class="small-btn" style="width:100%;margin-top:9px;padding:8px">⚡ 清理旧缓存并刷新到最新高清界面 (v3.1)</button>
+        <button id="btnForceUiUpgrade" class="small-btn" style="width:100%;margin-top:9px;padding:8px">⚡ 清理旧缓存并刷新到最新高清界面 (v3.2)</button>
       `;
 
       const forceBtn = document.getElementById("btnForceUiUpgrade");
@@ -1940,6 +2149,99 @@
     bindLiveField(dEls.estOrdersInput, "estGrossOrders");
     bindLiveField(dEls.platFeeInput, "platformFeePct");
     bindLiveField(dEls.returnRateInput, "returnCancelPct");
+    if (dEls.creatorCountInput) {
+      bindLiveField(dEls.creatorCountInput, "creatorCount");
+    }
+    if (dEls.brandSubsidyShareInput) {
+      bindLiveField(dEls.brandSubsidyShareInput, "brandSubsidySharePct");
+    }
+
+    if (dEls.dealSceneBar) {
+      dEls.dealSceneBar.addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-deal-scene]");
+        if (!btn) return;
+        const nextScene = btn.getAttribute("data-deal-scene");
+        dealState.dealScene = nextScene;
+        if (nextScene === "single_kol") {
+          dealState.creatorCount = "1";
+        } else if (nextScene === "live_session") {
+          dealState.creatorCount = "1";
+          if (evaluateExpression(dealState.totalSubsidyPct).value <= 0) {
+            dealState.subsidyMode = "pct";
+            dealState.totalSubsidyPct = "15";
+            dealState.brandSubsidySharePct = "50";
+          }
+          if (evaluateExpression(dealState.estGrossOrders).value < 120) {
+            dealState.estGrossOrders = "160";
+          }
+        } else if (nextScene === "batch_video") {
+          if (evaluateExpression(dealState.creatorCount).value <= 1) {
+            dealState.creatorCount = "10";
+          }
+          if (evaluateExpression(dealState.totalSubsidyPct).value <= 0) {
+            dealState.subsidyMode = "pct";
+            dealState.totalSubsidyPct = "12";
+            dealState.brandSubsidySharePct = "50";
+          }
+          if (evaluateExpression(dealState.estGrossOrders).value < 150) {
+            dealState.estGrossOrders = "250";
+          }
+        }
+        saveDealForm();
+        renderDealAll();
+      });
+    }
+
+    if (dEls.subsidyQuickBar) {
+      dEls.subsidyQuickBar.addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-sub-q]");
+        if (!btn) return;
+        const sq = btn.getAttribute("data-sub-q");
+        if (sq === "none") {
+          dealState.subsidyMode = "pct";
+          dealState.totalSubsidyPct = "0";
+          dealState.totalSubsidyAmtExpr = "0";
+        } else if (sq === "50_50") {
+          if (evaluateExpression(dealState.totalSubsidyPct).value <= 0) {
+            dealState.subsidyMode = "pct";
+            dealState.totalSubsidyPct = "15";
+          }
+          dealState.brandSubsidySharePct = "50";
+        } else if (sq === "plat_70") {
+          if (evaluateExpression(dealState.totalSubsidyPct).value <= 0) {
+            dealState.subsidyMode = "pct";
+            dealState.totalSubsidyPct = "20";
+          }
+          dealState.brandSubsidySharePct = "30";
+        } else if (sq === "brand_100") {
+          if (evaluateExpression(dealState.totalSubsidyPct).value <= 0) {
+            dealState.subsidyMode = "pct";
+            dealState.totalSubsidyPct = "10";
+          }
+          dealState.brandSubsidySharePct = "100";
+        }
+        saveDealForm();
+        renderDealAll();
+      });
+    }
+
+    if (dEls.totalSubsidyPctInput) {
+      dEls.totalSubsidyPctInput.addEventListener("input", (e) => {
+        dealState.subsidyMode = "pct";
+        dealState.totalSubsidyPct = e.target.value;
+        saveDealForm();
+        evaluateDealAndRender();
+      });
+    }
+
+    if (dEls.totalSubsidyAmtInput) {
+      dEls.totalSubsidyAmtInput.addEventListener("input", (e) => {
+        dealState.subsidyMode = "amount";
+        dealState.totalSubsidyAmtExpr = e.target.value;
+        saveDealForm();
+        evaluateDealAndRender();
+      });
+    }
 
     if (dEls.kolAdBoostPctInput) {
       dEls.kolAdBoostPctInput.addEventListener("input", (e) => {

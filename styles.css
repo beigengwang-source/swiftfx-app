@@ -2529,3 +2529,116 @@ body.is-macos-window .app-header {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* ==========================================================================
+   v3.2 KOL Live Session / Batch Video Test & Platform Co-Funded Subsidy Box
+   ========================================================================== */
+
+.deal-scene-bar {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--bg-app);
+  border: 1px solid var(--border-subtle);
+  margin-bottom: 4px;
+}
+
+.deal-scene-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 0.71rem;
+  font-weight: 700;
+  padding: 6px 4px;
+  border-radius: 7px;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  touch-action: manipulation;
+}
+
+.deal-scene-btn.active {
+  background: var(--accent);
+  color: #ffffff;
+}
+
+.creator-batch-box {
+  margin-top: 7px;
+  padding: 7px 9px;
+  border-radius: 9px;
+  background: var(--accent-soft);
+  border: 1px solid rgba(37, 99, 235, 0.25);
+}
+
+.creator-batch-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.creator-cnt-input {
+  width: 86px !important;
+  height: 1.95rem !important;
+  text-align: center;
+  background: var(--bg-surface-solid) !important;
+}
+
+.subsidy-share-box {
+  margin-top: 9px;
+  padding: 8px 9px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.08) 0%, rgba(16, 185, 129, 0.06) 100%);
+  border: 1px solid rgba(245, 158, 11, 0.34);
+}
+
+.subsidy-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.subsidy-head-title {
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: var(--text-primary);
+}
+
+.sub-split-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  margin-top: 7px;
+  min-width: 0;
+}
+
+.plat-share-pill {
+  height: 2.3rem;
+  padding: 0 10px;
+  border-radius: 9px;
+  background: var(--green-soft);
+  border: 1px solid rgba(16, 185, 129, 0.36);
+  color: var(--green);
+  font-size: 0.73rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+@media (max-width: 395px) {
+  .sub-split-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .plat-share-pill {
+    height: 1.9rem;
+  }
+}

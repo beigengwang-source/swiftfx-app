@@ -1726,7 +1726,7 @@
 
     if ("serviceWorker" in navigator && /^https?:$/i.test(window.location.protocol)) {
       navigator.serviceWorker
-        .register("./sw.js?v=3.1", { updateViaCache: "none" })
+        .register("./sw.js?v=3.2", { updateViaCache: "none" })
         .then((reg) => {
           reg.update().catch(() => {});
         })

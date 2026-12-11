@@ -54,10 +54,52 @@
 
     const costLocal = costCny * cnyToLocal;
 
-    // Selling price to consumer (local currency is primary; convert cleanly to CNY)
-    const priceLocal = Math.max(0, Number(params.priceLocal) || 0);
+    // Campaign Scene & Creator/Session Multiplier (single_kol | live_session | batch_video)
+    const dealScene = params.dealScene || "single_kol";
+    const creatorCount = Math.max(1, Math.round(Number(params.creatorCount) || 1));
+
+    // Pre-subsidy Regular / Campaign Benchmark Selling Price (local currency primary)
+    const origPriceLocal = Math.max(0, Number(params.priceLocal) || 0);
+    const origPriceCny = origPriceLocal / cnyToLocal;
+
+    // Platform Resource & Co-Funded Subsidy Split (Total Subsidy % <-> Local Amount, Brand Share % vs Platform Share %)
+    const subsidyMode = params.subsidyMode === "amount" ? "amount" : "pct";
+    const brandSubsidySharePct = clamp(
+      params.brandSubsidySharePct !== undefined && params.brandSubsidySharePct !== ""
+        ? Number(params.brandSubsidySharePct)
+        : 50,
+      0,
+      100
+    );
+    const platSubsidySharePct = 100 - brandSubsidySharePct;
+
+    let totalSubsidyPct = 0;
+    let totalSubsidyUnitLocal = 0;
+    if (subsidyMode === "amount") {
+      totalSubsidyUnitLocal = clamp(Number(params.totalSubsidyAmountLocal) || 0, 0, origPriceLocal);
+      totalSubsidyPct = origPriceLocal > 0 ? (totalSubsidyUnitLocal / origPriceLocal) * 100 : 0;
+    } else {
+      totalSubsidyPct = clamp(Number(params.totalSubsidyPct) || 0, 0, 95);
+      totalSubsidyUnitLocal = origPriceLocal * (totalSubsidyPct / 100);
+    }
+    const totalSubsidyUnitCny = totalSubsidyUnitLocal / cnyToLocal;
+
+    // Exact 3-way unit conservation: fanPaid + platSubsidyUnit + brandSubsidyUnit === origPrice
+    const fanPaidLocal = Math.max(0, origPriceLocal - totalSubsidyUnitLocal);
+    const fanPaidCny = fanPaidLocal / cnyToLocal;
+
+    const brandSubsidyUnitLocal = totalSubsidyUnitLocal * (brandSubsidySharePct / 100);
+    const brandSubsidyUnitCny = brandSubsidyUnitLocal / cnyToLocal;
+
+    const platSubsidyUnitLocal = totalSubsidyUnitLocal - brandSubsidyUnitLocal;
+    const platSubsidyUnitCny = platSubsidyUnitLocal / cnyToLocal;
+
+    // Merchant realized settled revenue base per kept order (Fan Paid + Platform Resource Subsidy = OrigPrice - Brand Subsidy)
+    const priceLocal = Math.max(0, origPriceLocal - brandSubsidyUnitLocal);
     const priceCny = priceLocal / cnyToLocal;
     const pricingMultiple = costCny > 0 ? priceCny / costCny : 0;
+    const origPricingMultiple = costCny > 0 ? origPriceCny / costCny : 0;
+    const brandEffectiveSubPct = origPriceLocal > 0 ? (brandSubsidyUnitLocal / origPriceLocal) * 100 : 0;
 
     // Deductions
     const platformFeePct = clamp(Number(params.platformFeePct) || 0, 0, 95);
@@ -66,21 +108,24 @@
     const shippingLocal = Math.max(0, Number(params.shippingLocal) || 0);
     const shippingCny = shippingLocal / cnyToLocal;
 
-    // KOL Fixed Flat Fee (supports Local Currency, USD, or CNY)
-    const flatFeeAmount = Math.max(0, Number(params.flatFeeAmount) || 0);
+    // KOL / Session Fixed Flat Fee (per creator/session * creatorCount)
+    const perCreatorFlatFeeAmount = Math.max(0, Number(params.flatFeeAmount) || 0);
+    const flatFeeAmount = perCreatorFlatFeeAmount * creatorCount;
     const flatFeeCurrency = params.flatFeeCurrency || targetCurrency;
     const flatFeeCny = fxEngine.convertCurrency(flatFeeAmount, flatFeeCurrency, "CNY", effectiveUsdRates);
     const flatFeeLocal = flatFeeCny * cnyToLocal;
     const flatFeeUsd = usdToCny > 0 ? flatFeeCny / usdToCny : 0;
 
-    // Free samples cost
-    const sampleQty = Math.max(0, Number(params.sampleQty) || 0);
+    // Free samples cost (per creator/session * creatorCount)
+    const perCreatorSampleQty = Math.max(0, Number(params.sampleQty) || 0);
+    const sampleQty = perCreatorSampleQty * creatorCount;
     const sampleCostCny = sampleQty * costCny;
     const sampleCostLocal = sampleCostCny * cnyToLocal;
 
-    // Projected Deal Volume & Net GMV (needed first for bidirectional Ad-Boost % <-> Absolute Amount)
+    // Projected Deal Volume & Net GMV
     const netRetentionRatio = 1 - returnCancelPct / 100;
     const estGrossOrders = Math.max(0, Number(params.estGrossOrders) || 0);
+    const perCreatorEstOrders = creatorCount > 0 ? estGrossOrders / creatorCount : estGrossOrders;
     const estNetUnits = estGrossOrders * netRetentionRatio;
 
     const estGrossGmvCny = estGrossOrders * priceCny;
@@ -89,7 +134,21 @@
     const estNetGmvCny = estNetUnits * priceCny;
     const estNetGmvLocal = estNetGmvCny * cnyToLocal;
 
-    // KOL Video Ad-Boost / Spark Ads Traffic Budget (supports BOTH Rate % of Net GMV and Fixed Absolute Amount!)
+    const estOrigNetGmvCny = estNetUnits * origPriceCny;
+    const estOrigNetGmvLocal = estOrigNetGmvCny * cnyToLocal;
+    const estFanPaidNetGmvCny = estNetUnits * fanPaidCny;
+    const estFanPaidNetGmvLocal = estFanPaidNetGmvCny * cnyToLocal;
+
+    // Campaign Total Subsidy Totals (on kept net units)
+    const totalSubsidyPoolCny = estNetUnits * totalSubsidyUnitCny;
+    const totalSubsidyPoolLocal = estNetUnits * totalSubsidyUnitLocal;
+    const totalBrandSubsidyCny = estNetUnits * brandSubsidyUnitCny;
+    const totalBrandSubsidyLocal = estNetUnits * brandSubsidyUnitLocal;
+    const totalPlatSubsidyCny = estNetUnits * platSubsidyUnitCny;
+    const totalPlatSubsidyLocal = estNetUnits * platSubsidyUnitLocal;
+    const brandSubOfRevPct = estNetGmvCny > 0 ? (totalBrandSubsidyCny / estNetGmvCny) * 100 : 0;
+
+    // KOL Video / Live Ad-Boost Traffic Budget (Rate % of Settled Net GMV <-> Fixed Absolute Amount)
     const adBoostMode = params.adBoostMode === "amount" ? "amount" : "pct";
     const adBoostCurrency = params.adBoostCurrency || targetCurrency;
     let effectiveAdBoostPct = 0;
@@ -115,7 +174,7 @@
     const fixedInvestCny = flatFeeCny + sampleCostCny + (adBoostMode === "amount" ? adBoostCny : 0);
     const fixedInvestLocal = fixedInvestCny * cnyToLocal;
 
-    // Per-Net-Completed-Unit Economics (before amortizing fixed upfront investment)
+    // Per-Net-Completed-Unit Economics (after Brand-Borne Subsidy, before amortizing fixed upfront investment)
     const platFeeUnitCny = priceCny * (platformFeePct / 100) + shippingCny;
     const platFeeUnitLocal = platFeeUnitCny * cnyToLocal;
 
@@ -127,11 +186,23 @@
     const unitMarginPct = priceCny > 0 ? (unitMarginCny / priceCny) * 100 : 0;
     const isUnitNegative = unitMarginCny <= 0;
 
-    // Minimum unit break-even selling price (to achieve unitMargin = 0)
+    // Minimum unit break-even realized price (and required pre-subsidy price given current brand subsidy share)
     const varPctOnPrice = platformFeePct + kolCommissionPct + (adBoostMode === "amount" ? 0 : effectiveAdBoostPct);
     const keepRatio = 1 - varPctOnPrice / 100;
     const minBreakEvenPriceCny = keepRatio > 0.01 ? (costCny + shippingCny) / keepRatio : null;
     const minBreakEvenPriceLocal = minBreakEvenPriceCny !== null ? minBreakEvenPriceCny * cnyToLocal : null;
+
+    // Exact Max Affordable Brand Subsidy Share % (0..100%) to break even at estGrossOrders!
+    let maxBrandSubsidySharePct = null;
+    if (totalSubsidyUnitCny > 1e-9 && estNetUnits > 0 && keepRatio > 0.01) {
+      const reqRealizedUnitCny = (costCny + shippingCny + fixedInvestCny / estNetUnits) / keepRatio;
+      const maxAffordableBrandUnitCny = origPriceCny - reqRealizedUnitCny;
+      const rawShare = (maxAffordableBrandUnitCny / totalSubsidyUnitCny) * 100;
+      maxBrandSubsidySharePct = clamp(rawShare, -100, 100);
+    }
+
+    // Direct profit erosion caused by brand-borne subsidy (compared to 0% brand share / 100% platform-funded)
+    const netProfitErodedByBrandSubCny = totalBrandSubsidyCny * Math.max(0, keepRatio);
 
     // Break-even volume & Break-even Book ROAS
     let breakEvenNetUnits = null;
@@ -163,7 +234,12 @@
     const totalKolSpendCny = fixedInvestCny + estNetUnits * (kolCommUnitCny + adBoostUnitCny);
     const totalKolSpendLocal = totalKolSpendCny * cnyToLocal;
 
-    // Book Sales ROAS (Net Sales / Total KOL + Ad-Boost Spend) vs Net Contribution Profit
+    // All-In Marketing + Brand Subsidy Total Spend
+    const totalAllInSpendCny = totalKolSpendCny + totalBrandSubsidyCny;
+    const totalAllInSpendLocal = totalAllInSpendCny * cnyToLocal;
+    const estAllInRoas = totalAllInSpendCny > 0 ? estOrigNetGmvCny / totalAllInSpendCny : null;
+
+    // Book Sales ROAS (Settled Net Sales / Total KOL + Ad-Boost Spend) vs Net Contribution Profit
     const estBookRoas = totalKolSpendCny > 0 ? estNetGmvCny / totalKolSpendCny : null;
     const estGrossBookRoas = totalKolSpendCny > 0 ? estGrossGmvCny / totalKolSpendCny : null;
     const pureKolRoas = pureKolDirectCny > 0 ? estNetGmvCny / pureKolDirectCny : null;
@@ -173,45 +249,90 @@
     const estNetProfitMarginPct = estNetGmvCny > 0 ? (estNetProfitCny / estNetGmvCny) * 100 : 0;
     const estProfitRoiPct = totalKolSpendCny > 0 ? (estNetProfitCny / totalKolSpendCny) * 100 : null;
 
-    // Counter-offer ceiling: max flat fee we can afford at estGrossOrders to break even (given commission + ad boost)
+    // Counter-offer ceiling: max flat fee we can afford at estGrossOrders to break even
     const fixedNonFlatCny = sampleCostCny + (adBoostMode === "amount" ? adBoostCny : 0);
     const maxFlatFeeCny = isUnitNegative ? 0 : Math.max(0, estNetUnits * unitMarginCny - fixedNonFlatCny);
     const maxFlatFeeLocal = maxFlatFeeCny * cnyToLocal;
     const maxFlatFeeUsd = usdToCny > 0 ? maxFlatFeeCny / usdToCny : 0;
+
+    const subNote =
+      totalBrandSubsidyCny > 0
+        ? `（已扣我方共担补贴 ¥${totalBrandSubsidyCny.toFixed(0)}，占总补贴 ${brandSubsidySharePct.toFixed(0)}%）`
+        : totalPlatSubsidyCny > 0
+        ? `（平台全额补贴 ¥${totalPlatSubsidyCny.toFixed(0)}，我方 0 承担）`
+        : "";
 
     // Traffic-light verdict & action guidance
     let verdict = "healthy";
     let verdictTitle = "🟢 测算盈利 · 可推进签约";
     let verdictAdvice = "";
 
-    if (priceLocal <= 0) {
+    if (origPriceLocal <= 0) {
       verdict = "pending";
-      verdictTitle = "⚪ 请输入当地成交售价";
-      verdictAdvice = "填写粉丝券后到手价与达人报价后，将自动计算保本销量与预计净利。";
+      verdictTitle = "⚪ 请输入当地标价与合作条件";
+      verdictAdvice = "填写产品售价、补贴分摊及达人报价后，将自动计算扣补贴后保本销量与预计净利。";
     } else if (isUnitNegative) {
       verdict = "loss_unit";
       verdictTitle = "🔴 单件毛利倒挂 · 禁止签约（卖得越多亏得越多）";
-      verdictAdvice = `扣平台费(${platformFeePct}%)、达人佣金(${kolCommissionPct}%)${adBoostMode === "pct" && effectiveAdBoostPct > 0 ? `与投流(${effectiveAdBoostPct.toFixed(1)}%)` : ""}后低于结算价！保本最低售价须 ≥ ${fxEngine.formatRateNumber(minBreakEvenPriceLocal)} ${targetCurrency}（¥${minBreakEvenPriceCny ? minBreakEvenPriceCny.toFixed(2) : "--"}）。`;
+      const subShareTip =
+        maxBrandSubsidySharePct !== null && maxBrandSubsidySharePct >= 0
+          ? `或将我方补贴承担占比压至 ≤ ${maxBrandSubsidySharePct.toFixed(1)}%（争取平台承担 ≥ ${(100 - maxBrandSubsidySharePct).toFixed(1)}%）。`
+          : `我方含补实收底线须 ≥ ${fxEngine.formatRateNumber(minBreakEvenPriceLocal)} ${targetCurrency}（¥${minBreakEvenPriceCny ? minBreakEvenPriceCny.toFixed(2) : "--"}）。`;
+      verdictAdvice = `扣我方补贴(${brandEffectiveSubPct.toFixed(1)}%)、平台费(${platformFeePct}%)、佣金(${kolCommissionPct}%)${adBoostMode === "pct" && effectiveAdBoostPct > 0 ? `与投流(${effectiveAdBoostPct.toFixed(1)}%)` : ""}后单件倒挂！${subShareTip}`;
     } else if (estNetProfitCny < 0) {
       verdict = "loss_volume";
-      verdictTitle = "🔴 预计销量不足以覆盖坑位与投流 · 建议砍价或改纯佣";
-      verdictAdvice = `按预估下单 ${estGrossOrders} 件（扣退净成交 ${estNetUnits.toFixed(1)} 件）将净亏 ¥${Math.abs(estNetProfitCny).toFixed(0)}；保本需下单 ≥ ${breakEvenGrossUnits} 件，或将坑位费砍至 ≤ ${fxEngine.formatRateNumber(maxFlatFeeLocal)} ${targetCurrency}（¥${maxFlatFeeCny.toFixed(0)}）。`;
+      verdictTitle = "🔴 预计销量不足以覆盖补贴、坑位与投流 · 建议重谈资源";
+      const subCeilTip =
+        totalSubsidyUnitCny > 0 && maxBrandSubsidySharePct !== null && maxBrandSubsidySharePct >= 0
+          ? `，或谈平台资源将我方补贴承担比从 ${brandSubsidySharePct.toFixed(0)}% 降至 ≤ ${maxBrandSubsidySharePct.toFixed(1)}%`
+          : "";
+      verdictAdvice = `按预估 ${estGrossOrders} 单（扣退净成 ${estNetUnits.toFixed(1)} 单）${subNote}将净亏 ¥${Math.abs(estNetProfitCny).toFixed(0)}；保本需 ≥ ${breakEvenGrossUnits} 单，或将总坑位砍至 ≤ ${fxEngine.formatRateNumber(maxFlatFeeLocal)} ${targetCurrency}${subCeilTip}。`;
     } else if (estNetProfitMarginPct < 10) {
       verdict = "tight";
-      verdictTitle = "🟡 微利紧绷（净利率 < 10%）· 建议加保量条款";
-      verdictAdvice = `本单预计微赚 ¥${estNetProfitCny.toFixed(0)}（净利率 ${estNetProfitMarginPct.toFixed(1)}%），抗退货波动较弱；建议压低坑位/投流预算或约定不达 ${breakEvenGrossUnits} 单按比例退费/补发视频。`;
+      verdictTitle = "🟡 微利紧绷（净利率 < 10%）· 建议谈高平台补贴或加保量";
+      verdictAdvice = `预计微赚 ¥${estNetProfitCny.toFixed(0)}（净利率 ${estNetProfitMarginPct.toFixed(1)}%）${subNote}；抗退货波动较弱，建议争取更高平台资源补贴占比、压降坑位或约定 ≥ ${breakEvenGrossUnits} 单保量条款。`;
     } else {
       verdict = "healthy";
       verdictTitle = "🟢 测算健康盈利 · 具备安全垫";
-      verdictAdvice = `下单 ≥ ${breakEvenGrossUnits} 件即保本（对应综合保本 ROAS ${breakEvenBookRoas !== null ? breakEvenBookRoas.toFixed(2) + "x" : "纯佣首单即赚"}），预估 ${estGrossOrders} 单可净赚 ¥${estNetProfitCny.toFixed(0)}（净利率 ${estNetProfitMarginPct.toFixed(1)}%）。`;
+      verdictAdvice = `下单 ≥ ${breakEvenGrossUnits} 件即保本（保本净销 ROAS ${breakEvenBookRoas !== null ? breakEvenBookRoas.toFixed(2) + "x" : "首单即赚"}），预估 ${estGrossOrders} 单${subNote}可净赚 ¥${estNetProfitCny.toFixed(0)}（净利率 ${estNetProfitMarginPct.toFixed(1)}%）。`;
     }
 
     return {
       ok: true,
+      dealScene,
+      creatorCount,
+      perCreatorFlatFeeAmount,
+      perCreatorSampleQty,
+      perCreatorEstOrders,
       targetCurrency,
       cnyToLocal,
       costCny,
       costLocal,
+      origPriceLocal,
+      origPriceCny,
+      origPricingMultiple,
+      subsidyMode,
+      totalSubsidyPct,
+      totalSubsidyUnitLocal,
+      totalSubsidyUnitCny,
+      brandSubsidySharePct,
+      platSubsidySharePct,
+      fanPaidLocal,
+      fanPaidCny,
+      brandSubsidyUnitLocal,
+      brandSubsidyUnitCny,
+      platSubsidyUnitLocal,
+      platSubsidyUnitCny,
+      brandEffectiveSubPct,
+      brandSubOfRevPct,
+      totalSubsidyPoolCny,
+      totalSubsidyPoolLocal,
+      totalBrandSubsidyCny,
+      totalBrandSubsidyLocal,
+      totalPlatSubsidyCny,
+      totalPlatSubsidyLocal,
+      maxBrandSubsidySharePct,
+      netProfitErodedByBrandSubCny,
       priceCny,
       priceLocal,
       pricingMultiple,
@@ -256,10 +377,17 @@
       estGrossGmvLocal,
       estNetGmvCny,
       estNetGmvLocal,
+      estOrigNetGmvCny,
+      estOrigNetGmvLocal,
+      estFanPaidNetGmvCny,
+      estFanPaidNetGmvLocal,
       pureKolDirectCny,
       pureKolRoas,
       totalKolSpendCny,
       totalKolSpendLocal,
+      totalAllInSpendCny,
+      totalAllInSpendLocal,
+      estAllInRoas,
       estBookRoas,
       estGrossBookRoas,
       estNetProfitCny,
@@ -311,27 +439,76 @@
       };
     }
 
-    const priceLocal = Math.max(0, Number(params.priceLocal) || 0);
+    const dealScene = params.dealScene || "single_kol";
+    const creatorCount = Math.max(1, Math.round(Number(params.creatorCount) || 1));
+
+    const origPriceLocal = Math.max(0, Number(params.priceLocal) || 0);
+    const origPriceCny = origPriceLocal / cnyToLocal;
+
+    const subsidyMode = params.subsidyMode === "amount" ? "amount" : "pct";
+    const brandSubsidySharePct = clamp(
+      params.brandSubsidySharePct !== undefined && params.brandSubsidySharePct !== ""
+        ? Number(params.brandSubsidySharePct)
+        : 50,
+      0,
+      100
+    );
+    const platSubsidySharePct = 100 - brandSubsidySharePct;
+
+    let totalSubsidyPct = 0;
+    let totalSubsidyUnitLocal = 0;
+    if (subsidyMode === "amount") {
+      totalSubsidyUnitLocal = clamp(Number(params.totalSubsidyAmountLocal) || 0, 0, origPriceLocal);
+      totalSubsidyPct = origPriceLocal > 0 ? (totalSubsidyUnitLocal / origPriceLocal) * 100 : 0;
+    } else {
+      totalSubsidyPct = clamp(Number(params.totalSubsidyPct) || 0, 0, 95);
+      totalSubsidyUnitLocal = origPriceLocal * (totalSubsidyPct / 100);
+    }
+    const totalSubsidyUnitCny = totalSubsidyUnitLocal / cnyToLocal;
+
+    const fanPaidLocal = Math.max(0, origPriceLocal - totalSubsidyUnitLocal);
+    const fanPaidCny = fanPaidLocal / cnyToLocal;
+    const brandSubsidyUnitLocal = totalSubsidyUnitLocal * (brandSubsidySharePct / 100);
+    const brandSubsidyUnitCny = brandSubsidyUnitLocal / cnyToLocal;
+    const platSubsidyUnitLocal = totalSubsidyUnitLocal - brandSubsidyUnitLocal;
+    const platSubsidyUnitCny = platSubsidyUnitLocal / cnyToLocal;
+
+    // Settled revenue per unit after brand-borne subsidy
+    const priceLocal = Math.max(0, origPriceLocal - brandSubsidyUnitLocal);
     const priceCny = priceLocal / cnyToLocal;
+    const brandEffectiveSubPct = origPriceLocal > 0 ? (brandSubsidyUnitLocal / origPriceLocal) * 100 : 0;
 
     const platformFeePct = clamp(Number(params.platformFeePct) || 0, 0, 95);
     const returnCancelPct = clamp(Number(params.returnCancelPct) || 0, 0, 95);
     const kolCommissionPct = clamp(Number(params.kolCommissionPct) || 0, 0, 95);
 
-    const flatFeeAmount = Math.max(0, Number(params.flatFeeAmount) || 0);
+    const perCreatorFlatFeeAmount = Math.max(0, Number(params.flatFeeAmount) || 0);
+    const flatFeeAmount = perCreatorFlatFeeAmount * creatorCount;
     const flatFeeCurrency = params.flatFeeCurrency || targetCurrency;
     const flatFeeCny = fxEngine.convertCurrency(flatFeeAmount, flatFeeCurrency, "CNY", effectiveUsdRates);
     const flatFeeLocal = flatFeeCny * cnyToLocal;
 
-    const sampleQty = Math.max(0, Number(params.sampleQty) || 0);
+    const perCreatorSampleQty = Math.max(0, Number(params.sampleQty) || 0);
+    const sampleQty = perCreatorSampleQty * creatorCount;
     const estGrossOrders = Math.max(0, Number(params.estGrossOrders) || 0);
+    const perCreatorEstOrders = creatorCount > 0 ? estGrossOrders / creatorCount : estGrossOrders;
     const netRetentionRatio = 1 - returnCancelPct / 100;
     const estNetUnits = estGrossOrders * netRetentionRatio;
 
     const estNetGmvCny = estNetUnits * priceCny;
     const estNetGmvLocal = estNetGmvCny * cnyToLocal;
+    const estFanPaidNetGmvCny = estNetUnits * fanPaidCny;
+    const estFanPaidNetGmvLocal = estFanPaidNetGmvCny * cnyToLocal;
 
-    // KOL Video Ad-Boost / Spark Ads Traffic Budget (supports BOTH Rate % of Net GMV and Fixed Absolute Amount!)
+    const totalSubsidyPoolCny = estNetUnits * totalSubsidyUnitCny;
+    const totalSubsidyPoolLocal = estNetUnits * totalSubsidyUnitLocal;
+    const totalBrandSubsidyCny = estNetUnits * brandSubsidyUnitCny;
+    const totalBrandSubsidyLocal = estNetUnits * brandSubsidyUnitLocal;
+    const totalPlatSubsidyCny = estNetUnits * platSubsidyUnitCny;
+    const totalPlatSubsidyLocal = estNetUnits * platSubsidyUnitLocal;
+    const brandSubOfRevPct = estNetGmvCny > 0 ? (totalBrandSubsidyCny / estNetGmvCny) * 100 : 0;
+
+    // KOL Video Ad-Boost / Spark Ads Traffic Budget
     const adBoostMode = params.adBoostMode === "amount" ? "amount" : "pct";
     const adBoostCurrency = params.adBoostCurrency || targetCurrency;
     let effectiveAdBoostPct = 0;
@@ -360,7 +537,7 @@
 
     const estBookRoas = directKolSpendCny > 0 ? estNetGmvCny / directKolSpendCny : null;
 
-    // Internal guarded profitability & required ROAS threshold calculation (never exposed as raw cost/margin)
+    // Internal guarded profitability & required ROAS threshold calculation (incorporates brand-borne subsidy erosion!)
     const platFeeUnitCny = priceCny * (platformFeePct / 100);
     const unitContribBeforeKol = priceCny - platFeeUnitCny - guardCostCny;
     const unitContribAfterComm = unitContribBeforeKol - kolCommUnitCny - adBoostUnitCny;
@@ -375,39 +552,65 @@
     // Required Book ROAS threshold (step-quantized to 0.1x with safety floor so cost cannot be reverse-engineered)
     let requiredBookRoas = null;
     if (priceCny > 0 && unitContribBeforeKol > priceCny * 0.06) {
-      // Max allowable total KOL + Ad-Boost spend ratio (with 8% target net safety margin)
       const maxAllowableKolRatio = Math.max(0.05, (unitContribBeforeKol / priceCny) - 0.08);
       const rawReqRoas = 1 / maxAllowableKolRatio;
       requiredBookRoas = Math.max(1.6, Math.ceil(rawReqRoas * 10) / 10);
     }
 
     let verdict = "healthy";
-    let verdictTitle = "🟢 符合公司 ROI 标准 · 可推进合作";
-    let verdictAdvice = "当前报价与配套投流条件下的综合净销 ROAS 高于公司达标门槛，可按流程推进合作。";
+    let verdictTitle = "🟢 符合公司补贴与 ROI 标准 · 可推进合作";
+    let verdictAdvice = "当前补贴分摊、达人报价与配套投流条件下的综合净销 ROAS 高于公司达标门槛，可按流程推进合作。";
 
-    if (priceLocal <= 0) {
+    if (origPriceLocal <= 0) {
       verdict = "pending";
-      verdictTitle = "⚪ 请输入粉丝到手价与达人条件";
-      verdictAdvice = "填写成交售价、达人报价、配套投流及预估单量后，系统将自动判定是否符合公司 ROI 标准。";
+      verdictTitle = "⚪ 请输入产品标价与合作条件";
+      verdictAdvice = "填写产品标价、补贴分摊比例、达人报价及预估单量后，系统将自动判定是否符合公司 ROI 标准。";
     } else if (unitContribAfterComm <= 0 || requiredBookRoas === null) {
       verdict = "loss_unit";
-      verdictTitle = "🔴 未达公司定价与佣金投流底线 · 禁止签约";
-      verdictAdvice = "当前粉丝到手价偏低，或达人佣金+配套投流费率过高，单笔交易无法满足公司 ROI 底线，请上调成交价或下调佣金/投流比例。";
+      verdictTitle = "🔴 未达公司补贴分摊与佣金底线 · 禁止签约";
+      verdictAdvice = "当前我方承担补贴比例偏高或粉丝实付价过低，叠加佣金与投流后无法满足公司 ROI 底线，请提高平台资源补贴占比或下调总补贴/佣金。";
     } else if (internalNetSurplus < 0 || (estBookRoas !== null && estBookRoas < requiredBookRoas * 0.92)) {
       verdict = "loss_volume";
       verdictTitle = "🔴 未达公司 ROI 达标线 · 禁止按此条件签约";
-      verdictAdvice = "当前预估综合净销 ROAS 低于公司要求门槛，请压低达人固定坑位费、缩减投流预算、降低佣金或改谈纯佣合作。";
+      verdictAdvice = "扣除我方共担补贴后，当前预估综合净销 ROAS 低于公司达标门槛，请争取更高平台资源出资比、压低坑位/投流或提高保量目标。";
     } else if (internalSurplusRatio < 0.08 || (estBookRoas !== null && estBookRoas < requiredBookRoas)) {
       verdict = "tight";
-      verdictTitle = "🟡 处于 ROI 临界区间 · 建议压价或加保量约定";
-      verdictAdvice = "当前合作与投流条件贴近公司 ROI 临界门槛，抗退货波动空间较小，建议压降坑位费/投流额或增加达人保量发布条款。";
+      verdictTitle = "🟡 处于补贴与 ROI 临界区间 · 建议争取平台加补或加保量";
+      verdictAdvice = "当前我方补贴承担比例与投流条件贴近公司 ROI 临界门槛，建议向平台争取更高补贴分摊或增加达人场次保量约定。";
     }
 
     return {
       ok: true,
       mode: "lite",
+      dealScene,
+      creatorCount,
+      perCreatorFlatFeeAmount,
+      perCreatorSampleQty,
+      perCreatorEstOrders,
       targetCurrency,
       cnyToLocal,
+      origPriceLocal,
+      origPriceCny,
+      subsidyMode,
+      totalSubsidyPct,
+      totalSubsidyUnitLocal,
+      totalSubsidyUnitCny,
+      brandSubsidySharePct,
+      platSubsidySharePct,
+      fanPaidLocal,
+      fanPaidCny,
+      brandSubsidyUnitLocal,
+      brandSubsidyUnitCny,
+      platSubsidyUnitLocal,
+      platSubsidyUnitCny,
+      brandEffectiveSubPct,
+      brandSubOfRevPct,
+      totalSubsidyPoolCny,
+      totalSubsidyPoolLocal,
+      totalBrandSubsidyCny,
+      totalBrandSubsidyLocal,
+      totalPlatSubsidyCny,
+      totalPlatSubsidyLocal,
       priceLocal,
       priceCny,
       platformFeePct,
@@ -427,6 +630,8 @@
       estNetUnits,
       estNetGmvCny,
       estNetGmvLocal,
+      estFanPaidNetGmvCny,
+      estFanPaidNetGmvLocal,
       kolOnlySpendCny,
       directKolSpendCny,
       directKolSpendLocal,
