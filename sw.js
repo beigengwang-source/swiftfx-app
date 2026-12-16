@@ -1,21 +1,21 @@
-// Service Worker v3.2 — Network-First App Shell (Prevents stale cached CSS/JS on iOS Home-Screen PWA while keeping 100% offline fallback!)
-const CACHE_NAME = "swiftfx-shell-v3.2";
+// Service Worker v3.3 — Network-First App Shell (Prevents stale cached CSS/JS on iOS Home-Screen PWA while keeping 100% offline fallback!)
+const CACHE_NAME = "swiftfx-shell-v3.3";
 const SHELL_ASSETS = [
   "./",
   "./index.html",
-  "./styles.css?v=3.2",
-  "./currencies.js?v=3.2",
-  "./global-countries.js?v=3.2",
-  "./engine.js?v=3.2",
-  "./preloaded-catalog.js?v=3.2",
-  "./deal-engine.js?v=3.2",
-  "./valuechain-engine.js?v=3.2",
-  "./app.js?v=3.2",
-  "./deal-ui.js?v=3.2",
-  "./valuechain-ui.js?v=3.2",
-  "./manifest.json?v=3.2",
-  "./icons/apple-touch-icon.png?v=3.2",
-  "./icons/icon-192.png?v=3.2",
+  "./styles.css?v=3.3",
+  "./currencies.js?v=3.3",
+  "./global-countries.js?v=3.3",
+  "./engine.js?v=3.3",
+  "./preloaded-catalog.js?v=3.3",
+  "./deal-engine.js?v=3.3",
+  "./valuechain-engine.js?v=3.3",
+  "./app.js?v=3.3",
+  "./deal-ui.js?v=3.3",
+  "./valuechain-ui.js?v=3.3",
+  "./manifest.json?v=3.3",
+  "./icons/apple-touch-icon.png?v=3.3",
+  "./icons/icon-192.png?v=3.3",
   "./icons/icon-512.png"
 ];
 

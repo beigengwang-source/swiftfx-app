@@ -59,6 +59,9 @@
     selectedTitle: "默认品类参考基准（可点此从 SPU 库选品带入）",
     selectedSub: "手机壳/支架壳 · 支持算式修改结算价",
     selectedCode: "",
+    selectedSpuIdx: null,
+    selectedPmId: null,
+    costSourceMarket: "auto",
     selectedCnTier: 0,
     selectedCTiers: {},
     cogsCnyExpr: "42",
@@ -145,6 +148,10 @@
     vEls.vcSpuTitle = document.getElementById("vcSpuTitle");
     vEls.vcSpuStars = document.getElementById("vcSpuStars");
     vEls.vcSpuSub = document.getElementById("vcSpuSub");
+    vEls.vcCostSourceWrap = document.getElementById("vcCostSourceWrap");
+    vEls.vcCostSourceSelect = document.getElementById("vcCostSourceSelect");
+    vEls.vcResetAutoCostBtn = document.getElementById("vcResetAutoCostBtn");
+    vEls.vcCostSourceBadge = document.getElementById("vcCostSourceBadge");
 
     vEls.vcCogsInput = document.getElementById("vcCogsInput");
     vEls.vcCogsHint = document.getElementById("vcCogsHint");
@@ -320,6 +327,30 @@
     } catch (_) {}
   }
 
+  function refreshVcBoundCostForCountryOrSource() {
+    if (!isVcAllowed() || !window.FXDealBridge) return;
+    if (vcState.costSourceMarket === "custom") return;
+    const bound = window.FXDealBridge.findBoundCatalogItem(
+      vcState.selectedSpuIdx,
+      vcState.selectedPmId,
+      vcState.selectedCode,
+      vcState.selectedTitle
+    );
+    if (!bound) return;
+    if (bound.kind === "spu") vcState.selectedSpuIdx = bound.item.idx;
+    if (bound.kind === "pm") vcState.selectedPmId = bound.item.id;
+    const res = window.FXDealBridge.resolveProductCountryPrice(
+      bound.item,
+      vcState.countryCode,
+      vcState.costSourceMarket || "auto"
+    );
+    if (res && res.price > 0) {
+      vcState.cogsCnyExpr = String(res.price);
+      if (res.sku) vcState.selectedCode = res.sku;
+      vcState.selectedSub = `${bound.item.cat} · ${res.matchedMarketFlag}${res.matchedMarketName} (${res.model})${res.sku ? " · " + res.sku : ""}`;
+    }
+  }
+
   function applyPresetOrSavedTemplate(countryCode, bizType, channelId, categoryId, updateSamplePrice) {
     const base = buildDefaultBaselineParams(countryCode, bizType, channelId, categoryId);
     const slotKey = getTemplateSlotKey(countryCode, bizType, channelId, categoryId);
@@ -347,12 +378,14 @@
     }
     vcState.categoryId = categoryId;
 
-    // If user hasn't picked a real SPU yet, update category default COGS
-    if (!vcState.selectedCode) {
+    // If user hasn't picked a real SPU yet, update category default COGS; otherwise auto-update bound SPU to the selected country's Pro Max price!
+    if (!vcState.selectedCode && vcState.selectedSpuIdx === null && !vcState.selectedPmId) {
       const catObj = getCategoryById(categoryId);
       vcState.cogsCnyExpr = String(catObj.defaultCogsCny);
       vcState.selectedTitle = `品类参考货本：${catObj.label}`;
       vcState.selectedSub = "点此从 SPU 产品库检索带入真实结算价";
+    } else {
+      refreshVcBoundCostForCountryOrSource();
     }
 
     // Ensure valid calcMode for current bizType
@@ -474,19 +507,29 @@
 
   function maybeHydrateDefaultSpuFromCatalog() {
     if (!isVcAllowed()) return;
-    if (vcState.selectedCode) return;
     const cat = window.FXDealBridge.getCatalog();
     if (!cat || !Array.isArray(cat.spuList) || cat.spuList.length === 0) return;
+
+    if (vcState.selectedCode || vcState.selectedSpuIdx !== null || vcState.selectedPmId) {
+      refreshVcBoundCostForCountryOrSource();
+      return;
+    }
 
     const topSpu =
       cat.spuList.find((s) => s.cnTier === 3 && s.cTiers && s.cTiers.VN === 3) || cat.spuList[0];
     if (topSpu && (topSpu.medP || topSpu.repPrice)) {
       vcState.selectedTitle = topSpu.name;
-      vcState.selectedSub = `${topSpu.cat} · 内部结算价已带入`;
-      vcState.selectedCode = topSpu.repSku || `SPU-${topSpu.idx}`;
+      vcState.selectedSpuIdx = topSpu.idx;
+      vcState.selectedPmId = null;
+      vcState.costSourceMarket = "auto";
       vcState.selectedCnTier = topSpu.cnTier || 0;
       vcState.selectedCTiers = topSpu.cTiers || {};
-      vcState.cogsCnyExpr = String(topSpu.medP || topSpu.repPrice);
+      const res = window.FXDealBridge.resolveProductCountryPrice(topSpu, vcState.countryCode, "auto");
+      vcState.cogsCnyExpr = String((res && res.price) || topSpu.medP || topSpu.repPrice);
+      vcState.selectedCode = (res && res.sku) || topSpu.repSku || `SPU-${topSpu.idx}`;
+      vcState.selectedSub = res
+        ? `${topSpu.cat} · ${res.matchedMarketFlag}${res.matchedMarketName} (${res.model}) · ${vcState.selectedCode}`
+        : `${topSpu.cat} · 内部结算价已带入`;
       const mappedCat = mapCatalogCategoryToVcCat(topSpu.cat, topSpu.name);
       if (mappedCat !== vcState.categoryId) {
         applyPresetOrSavedTemplate(vcState.countryCode, vcState.bizType, getActiveChannelId(), mappedCat, false);
@@ -569,7 +612,7 @@
       return `<button class="vc-chip-btn ${act ? "active" : ""}" data-vc-cat="${cat.id}" type="button">${cat.label}</button>`;
     }).join("");
 
-    // Product SPU Box + Red/Yellow Bestseller Stars
+    // Product SPU Box + Red/Yellow Bestseller Stars + Country Settlement Price Source Selector
     vEls.vcSpuTitle.textContent = vcState.selectedTitle;
     vEls.vcSpuSub.textContent = vcState.selectedSub;
     if (window.FXDealBridge && vEls.vcSpuStars) {
@@ -578,6 +621,33 @@
         vcState.selectedCTiers,
         { code: cObj.code, name: cObj.name, flag: cObj.flag }
       );
+    }
+    if (window.FXDealBridge && vEls.vcCostSourceSelect) {
+      const bound = window.FXDealBridge.findBoundCatalogItem(
+        vcState.selectedSpuIdx,
+        vcState.selectedPmId,
+        vcState.selectedCode,
+        vcState.selectedTitle
+      );
+      vEls.vcCostSourceSelect.innerHTML = window.FXDealBridge.buildCostSourceSelectHtml(
+        bound,
+        vcState.countryCode,
+        vcState.costSourceMarket || "auto",
+        vcState.cogsCnyExpr
+      );
+      const badgeInfo = window.FXDealBridge.formatCostSourceBadgeInfo(
+        bound,
+        vcState.countryCode,
+        vcState.costSourceMarket || "auto",
+        vcState.cogsCnyExpr
+      );
+      if (vEls.vcCostSourceBadge) {
+        vEls.vcCostSourceBadge.textContent = badgeInfo.text;
+        vEls.vcCostSourceBadge.className = badgeInfo.cls;
+      }
+      if (vEls.vcResetAutoCostBtn) {
+        vEls.vcResetAutoCostBtn.classList.toggle("view-hidden", !badgeInfo.showReset);
+      }
     }
 
     // Calculation Mode Pills
@@ -1022,10 +1092,27 @@
         : `${getOfflineChannelById(vcState.offlineChannelId).label} (${r.incoterm})`;
 
     const mr = r.moduleRollups;
+    const vcBound = window.FXDealBridge
+      ? window.FXDealBridge.findBoundCatalogItem(
+          vcState.selectedSpuIdx,
+          vcState.selectedPmId,
+          vcState.selectedCode,
+          vcState.selectedTitle
+        )
+      : null;
+    const vcResP =
+      vcBound && vcState.costSourceMarket !== "custom"
+        ? window.FXDealBridge.resolveProductCountryPrice(vcBound.item, vcState.countryCode, vcState.costSourceMarket || "auto")
+        : null;
+    const vcCostSrcNote = vcResP
+      ? ` [${vcResP.matchedMarketName}·${vcResP.model}]`
+      : vcState.costSourceMarket === "custom"
+      ? " [手填/指定SKU]"
+      : "";
     const lines = [
       `⛓️ 【出海算账通 · 国家×渠道价值链测算卡】`,
       `• 国家/业态：${cObj.flag} ${cObj.name} ｜ ${r.bizType === "online" ? "线上电商 B2C" : "线下渠道 B2B"} · ${chLabel}`,
-      `• 产品/品类：${vcState.selectedTitle}（${catObj.shortLabel} · 结算价 ¥${r.cogsCny.toFixed(2)}）`,
+      `• 产品/品类：${vcState.selectedTitle}（${catObj.shortLabel} · 结算价 ¥${r.cogsCny.toFixed(2)}${vcCostSrcNote}）`,
       `• 实时汇率：1 CNY = ${formatRateNumber(r.cnyToLocal)} ${r.localCurrency} ｜ 1 CNY = ${formatRateNumber(r.cnyToThird)} ${r.thirdCurrency}`,
       `-------------------------`
     ];
@@ -1176,14 +1263,21 @@
         countryName: cObj.name,
         countryFlag: cObj.flag,
         targetCurrency: vcState.localCurrency,
+        costSourceMarket: vcState.costSourceMarket || "auto",
         onPick: (picked) => {
           vcState.selectedTitle = picked.title;
           vcState.selectedSub = picked.sub;
           vcState.selectedCode = picked.code;
+          vcState.selectedSpuIdx = picked.spuIdx !== undefined ? picked.spuIdx : null;
+          vcState.selectedPmId = picked.pmId || null;
+          vcState.costSourceMarket = picked.costSourceMarket || "auto";
           vcState.selectedCnTier = picked.cnTier || 0;
           vcState.selectedCTiers = picked.cTiers || {};
           if (picked.costCny) {
             vcState.cogsCnyExpr = picked.costCny;
+          }
+          if (vcState.costSourceMarket !== "custom") {
+            refreshVcBoundCostForCountryOrSource();
           }
           const inferredCat = mapCatalogCategoryToVcCat(picked.sub, picked.title);
           if (inferredCat !== vcState.categoryId) {
@@ -1197,7 +1291,7 @@
           }
           saveVcState();
           renderVcAll();
-          window.SwiftFXApp.showToast(`已带入：${picked.title}${picked.costCny ? `（结算价 ¥${picked.costCny}）` : ""}`);
+          window.SwiftFXApp.showToast(`已带入：${picked.title}${vcState.cogsCnyExpr ? `（结算价 ¥${vcState.cogsCnyExpr}）` : ""}`);
         }
       });
     });
@@ -1283,7 +1377,48 @@
       });
     }
 
-    bindInput(vEls.vcCogsInput, "cogsCnyExpr");
+    vEls.vcCogsInput.addEventListener("input", (e) => {
+      vcState.cogsCnyExpr = e.target.value;
+      vcState.costSourceMarket = "custom";
+      saveVcState();
+      renderVcSelectors();
+      evaluateAndRenderVc();
+    });
+    if (vEls.vcCostSourceSelect) {
+      vEls.vcCostSourceSelect.addEventListener("change", (e) => {
+        const nextSrc = e.target.value;
+        vcState.costSourceMarket = nextSrc;
+        const bound = window.FXDealBridge
+          ? window.FXDealBridge.findBoundCatalogItem(
+              vcState.selectedSpuIdx,
+              vcState.selectedPmId,
+              vcState.selectedCode,
+              vcState.selectedTitle
+            )
+          : null;
+        if (bound && nextSrc !== "custom") {
+          refreshVcBoundCostForCountryOrSource();
+          saveVcState();
+          renderVcAll();
+          const res = window.FXDealBridge.resolveProductCountryPrice(bound.item, vcState.countryCode, nextSrc);
+          if (res) {
+            window.SwiftFXApp.showToast(`价值链结算价已切至：${res.matchedMarketFlag}${res.matchedMarketName} · ${res.model} (¥${res.price.toFixed(2)})`);
+          }
+        } else if (!bound && nextSrc !== "custom" && vEls.vcPickSpuBox) {
+          saveVcState();
+          vEls.vcPickSpuBox.click();
+        }
+      });
+    }
+    if (vEls.vcResetAutoCostBtn) {
+      vEls.vcResetAutoCostBtn.addEventListener("click", () => {
+        vcState.costSourceMarket = "auto";
+        refreshVcBoundCostForCountryOrSource();
+        saveVcState();
+        renderVcAll();
+        window.SwiftFXApp.showToast("已恢复跟随当前经营国家 Pro Max 默认结算价");
+      });
+    }
     vEls.vcPriceLocalInput.addEventListener("input", (e) => {
       const isSellIn = vcState.bizType === "offline" && vcState.calcMode === "forward_sellin";
       vcState[isSellIn ? "sellInLocalExpr" : "priceLocalExpr"] = e.target.value;

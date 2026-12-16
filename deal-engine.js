@@ -8,6 +8,150 @@
       ? require("./global-countries.js")
       : root.FXGlobalCountries;
 
+  const DEFAULT_PRICE_MARKETS = [
+    { code: "VN", name: "越南", flag: "🇻🇳", group: "新兴八国" },
+    { code: "MY", name: "马来西亚", flag: "🇲🇾", group: "新兴八国" },
+    { code: "ID", name: "印度尼西亚", flag: "🇮🇩", group: "新兴八国" },
+    { code: "SG", name: "新加坡", flag: "🇸🇬", group: "新兴八国" },
+    { code: "PH", name: "菲律宾", flag: "🇵🇭", group: "新兴八国" },
+    { code: "IN", name: "印度(含MRP标)", flag: "🇮🇳", group: "新兴八国" },
+    { code: "BR", name: "巴西(含葡语标)", flag: "🇧🇷", group: "新兴八国" },
+    { code: "RU", name: "俄罗斯", flag: "🇷🇺", group: "新兴八国" },
+    { code: "SEA", name: "东南亚区域共享版", flag: "🌏", group: "区域与通用基准" },
+    { code: "CN", name: "中国大陆(内贸)", flag: "🇨🇳", group: "区域与通用基准" },
+    { code: "HKTW", name: "中国港澳台", flag: "🇭🇰", group: "区域与通用基准" },
+    { code: "GLOBAL", name: "海外通用版", flag: "🌐", group: "区域与通用基准" },
+    { code: "US", name: "美国", flag: "🇺🇸", group: "欧美日韩澳中东" },
+    { code: "JP", name: "日本", flag: "🇯🇵", group: "欧美日韩澳中东" },
+    { code: "DE", name: "德国", flag: "🇩🇪", group: "欧美日韩澳中东" },
+    { code: "GB", name: "英国", flag: "🇬🇧", group: "欧美日韩澳中东" },
+    { code: "EU", name: "欧盟及其他欧洲", flag: "🇪🇺", group: "欧美日韩澳中东" },
+    { code: "CA", name: "加拿大", flag: "🇨🇦", group: "欧美日韩澳中东" },
+    { code: "MX", name: "墨西哥", flag: "🇲🇽", group: "欧美日韩澳中东" },
+    { code: "AU", name: "澳大利亚/澳新", flag: "🇦🇺", group: "欧美日韩澳中东" },
+    { code: "KR", name: "韩国", flag: "🇰🇷", group: "欧美日韩澳中东" },
+    { code: "MEA", name: "中东(阿联酋/沙特)", flag: "🕌", group: "欧美日韩澳中东" },
+    { code: "TH", name: "泰国", flag: "🇹🇭", group: "欧美日韩澳中东" }
+  ];
+
+  const PRICE_MARKET_MAP = Object.fromEntries(DEFAULT_PRICE_MARKETS.map((m) => [m.code, m]));
+
+  function getPriceMarketMeta(code) {
+    if (!code) return null;
+    if (PRICE_MARKET_MAP[code]) return PRICE_MARKET_MAP[code];
+    if (code === "ALL") return { code: "ALL", name: "全库全国家基准", flag: "📊", group: "区域与通用基准" };
+    if (code === "PM_BENCH") return { code: "PM_BENCH", name: "产品立项基准价", flag: "⭐", group: "区域与通用基准" };
+    if (globalReg && typeof globalReg.getGlobalCountry === "function") {
+      const gc = globalReg.getGlobalCountry(code);
+      if (gc) return { code: gc.code, name: gc.name, flag: gc.flag, group: "" };
+    }
+    return { code, name: code, flag: "🌍", group: "" };
+  }
+
+  function getCountryPriceFallbackChain(operatingCountryCode) {
+    const cc = String(operatingCountryCode || "VN").toUpperCase().trim();
+    const chain = [];
+    const pushUniq = (m) => {
+      if (m && !chain.includes(m)) chain.push(m);
+    };
+
+    if (cc === "HK" || cc === "TW" || cc === "MO") {
+      pushUniq("HKTW");
+      pushUniq("CN");
+    } else if (cc === "AE" || cc === "SA" || cc === "QA" || cc === "KW" || cc === "IL" || cc === "EG") {
+      pushUniq("MEA");
+    } else if (cc === "NZ") {
+      pushUniq("AU");
+    } else if (PRICE_MARKET_MAP[cc]) {
+      pushUniq(cc);
+    }
+
+    const seaSet = new Set(["VN", "MY", "ID", "SG", "PH", "TH", "KH", "LA", "MM", "BN"]);
+    const euSet = new Set(["DE", "GB", "FR", "IT", "ES", "NL", "PL", "SE", "CH", "AT", "BE", "PT", "CZ", "GR", "NO", "DK", "FI", "IE", "RO", "HU"]);
+    const meaSet = new Set(["AE", "SA", "QA", "KW", "IL", "EG", "TR", "ZA", "NG", "KZ"]);
+
+    if (seaSet.has(cc)) pushUniq("SEA");
+    if (euSet.has(cc)) pushUniq("EU");
+    if (meaSet.has(cc)) pushUniq("MEA");
+
+    pushUniq("GLOBAL");
+    pushUniq("ALL");
+    return chain;
+  }
+
+  function resolveProductCountryPrice(item, operatingCountryCode, requestedSourceMarket) {
+    if (!item) return null;
+    const opCode = String(operatingCountryCode || "VN").toUpperCase().trim();
+    const req = String(requestedSourceMarket || "auto").trim();
+    const cPrices = item.cPrices && typeof item.cPrices === "object" ? item.cPrices : {};
+    const opMeta = getPriceMarketMeta(opCode);
+
+    const globalPrice = Number(item.medP || item.repPrice || item.price || 0);
+    const globalModel = item.defModel || (item.isPM ? "Pro Max" : "标准基准");
+    const globalSku = item.repSku || item.id || "";
+    const globalMin = Number(item.minP || globalPrice || 0);
+    const globalMax = Number(item.maxP || globalPrice || 0);
+    const globalCnt = Number(item.count || 1);
+
+    function packBucket(mktCode, bucket, isOverride, isExact) {
+      const mMeta = getPriceMarketMeta(mktCode);
+      const modelTxt = bucket.m || (bucket.pm ? "Pro Max" : "标准规格");
+      return {
+        price: Number(bucket.p),
+        min: Number(bucket.min ?? bucket.p),
+        max: Number(bucket.max ?? bucket.p),
+        count: Number(bucket.n || 1),
+        sku: bucket.sku || globalSku,
+        model: modelTxt,
+        isPM: Boolean(bucket.pm),
+        requestedSource: req,
+        matchedMarketCode: mktCode,
+        matchedMarketName: mMeta.name,
+        matchedMarketFlag: mMeta.flag,
+        operatingCountryCode: opCode,
+        operatingCountryName: opMeta.name,
+        isOverride,
+        isExactCountry: isExact
+      };
+    }
+
+    if (req && req !== "auto") {
+      if (req === "PM_BENCH" && (item.pmBenchmarkPrice || item.price)) {
+        const bp = Number(item.pmBenchmarkPrice || item.price);
+        return packBucket("PM_BENCH", { p: bp, min: bp, max: bp, n: 1, sku: item.id || "", m: "立项基准", pm: 1 }, true, false);
+      }
+      if (req === "ALL" && globalPrice > 0) {
+        return packBucket("ALL", { p: globalPrice, min: globalMin, max: globalMax, n: globalCnt, sku: globalSku, m: globalModel, pm: item.isPM ? 1 : 0 }, true, false);
+      }
+      if (cPrices[req] && Number(cPrices[req].p) > 0) {
+        return packBucket(req, cPrices[req], req !== opCode, req === opCode);
+      }
+    }
+
+    const chain = getCountryPriceFallbackChain(opCode);
+    const primaryDirectTarget = chain[0];
+    for (let i = 0; i < chain.length; i++) {
+      const mk = chain[i];
+      if (mk === "ALL") {
+        if (globalPrice > 0) {
+          const out = packBucket("ALL", { p: globalPrice, min: globalMin, max: globalMax, n: globalCnt, sku: globalSku, m: globalModel, pm: item.isPM ? 1 : 0 }, false, false);
+          if (req !== "auto") out.fallbackFromUnavailable = req;
+          return out;
+        }
+      } else if (cPrices[mk] && Number(cPrices[mk].p) > 0) {
+        const isExact = mk === opCode;
+        const out = packBucket(mk, cPrices[mk], false, isExact);
+        if (req !== "auto" && req !== mk) out.fallbackFromUnavailable = req;
+        return out;
+      }
+    }
+
+    if (globalPrice > 0) {
+      return packBucket("ALL", { p: globalPrice, min: globalMin, max: globalMax, n: globalCnt, sku: globalSku, m: globalModel, pm: item.isPM ? 1 : 0 }, false, false);
+    }
+    return null;
+  }
+
   const COUNTRY_CHANNEL_PRESETS = [
     { id: "vn_tk", label: "🇻🇳 越南 TikTok", countryCode: "VN", countryName: "越南", currency: "VND", platformFeePct: 22, returnCancelPct: 15, kolAdBoostPct: 10 },
     { id: "vn_sp", label: "🇻🇳 越南 Shopee", countryCode: "VN", countryName: "越南", currency: "VND", platformFeePct: 20, returnCancelPct: 12, kolAdBoostPct: 8 },
@@ -707,9 +851,9 @@
   // =========================================================================
 
   function inferProductCategory(name, series) {
-    const txt = `${name || ""} ${series || ""}`;
+    const txt = `${series || ""} ${name || ""}`;
+    if (/手机壳|支架壳|保护壳|磁吸壳|硬壳|皮套/.test(txt) && !/保护膜.*匹配.*壳|贴膜.*配壳/.test(txt)) return "手机壳";
     if (/保护膜|钢化膜|镜头膜|贴膜|防窥膜|高清膜/.test(txt)) return "保护膜";
-    if (/手机壳|支架壳|保护壳|磁吸壳|硬壳|皮套/.test(txt)) return "手机壳";
     if (/风扇|挂脖|冷敷|暖颈|穿戴空调/i.test(txt)) return "风扇与穿戴";
     if (/充电|电源|数据线|车充|车载|支架|移动电源/.test(txt)) return "充电与车载";
     return "其他配件";
@@ -1425,6 +1569,11 @@
   }
 
   const exported = {
+    DEFAULT_PRICE_MARKETS,
+    PRICE_MARKET_MAP,
+    getPriceMarketMeta,
+    getCountryPriceFallbackChain,
+    resolveProductCountryPrice,
     COUNTRY_CHANNEL_PRESETS,
     calculateKolDeal,
     calculateKolDealLite,

@@ -12,10 +12,10 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="出海算账通" />
-  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png?v=3.2" />
-  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png?v=3.2" />
-  <link rel="manifest" href="./manifest.json?v=3.2" />
-  <link rel="stylesheet" href="./styles.css?v=3.2" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png?v=3.3" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png?v=3.3" />
+  <link rel="manifest" href="./manifest.json?v=3.3" />
+  <link rel="stylesheet" href="./styles.css?v=3.3" />
 </head>
 <body>
   <div class="app-shell">
@@ -213,7 +213,16 @@
             </div>
 
             <div id="costFieldWrap" style="margin-top:9px" class="field-box">
-              <label class="field-label" for="costCnyInput">
+              <div id="dealCostSourceWrap" class="cost-source-box">
+                <div class="cost-source-top">
+                  <label class="cost-source-label" for="dealCostSourceSelect">🌍 结算价归属国/版本（默认所在国 · Pro Max）</label>
+                  <button id="dealResetAutoCostBtn" class="cost-auto-reset-btn view-hidden" type="button">↺ 回所在国</button>
+                </div>
+                <select id="dealCostSourceSelect" class="deal-select cost-source-select"></select>
+                <div id="dealCostSourceBadge" class="cost-source-hint">选好国家与 SPU 自动带出所在国 Pro Max 结算价，也可切换其他国家结算价</div>
+              </div>
+
+              <label class="field-label" for="costCnyInput" style="margin-top:7px">
                 <span>人民币结算价 (¥ CNY)</span>
                 <span style="color:var(--accent)">支持括号与四则算式</span>
               </label>
@@ -463,6 +472,15 @@
                 <div class="spu-sub-line">
                   <span id="vcSpuSub">点此从 SPU 结算价库中检索带入</span>
                 </div>
+              </div>
+
+              <div id="vcCostSourceWrap" class="cost-source-box" style="margin-top:8px">
+                <div class="cost-source-top">
+                  <label class="cost-source-label" for="vcCostSourceSelect">🌍 结算价归属国/版本（默认所在国 · Pro Max）</label>
+                  <button id="vcResetAutoCostBtn" class="cost-auto-reset-btn view-hidden" type="button">↺ 回所在国</button>
+                </div>
+                <select id="vcCostSourceSelect" class="deal-select cost-source-select"></select>
+                <div id="vcCostSourceBadge" class="cost-source-hint">切换经营国家自动联动该国 Pro Max 结算价，也可跨国选其他国家结算价</div>
               </div>
 
               <div id="vcModeBar" class="vc-mode-bar" style="margin-top:8px"></div>
@@ -808,7 +826,11 @@
         <button id="closeSpuModal" class="modal-close">✕</button>
       </div>
       <div class="modal-search-bar">
-        <input id="spuSearchInput" class="search-input" type="search" placeholder="搜机型/系列/编码，如 17 Pro Max / 18 / S26 / SKU编码…" />
+        <input id="spuSearchInput" class="search-input" type="search" placeholder="搜机型/系列/编码，如 18 Pro Max / O3Neo / S26 / SKU…" />
+      </div>
+      <div id="spuPriceMarketBar" class="spu-price-market-bar view-hidden">
+        <label class="spu-pmkt-label" for="spuPriceMarketSelect">🌍 结算价版本：</label>
+        <select id="spuPriceMarketSelect" class="deal-select spu-pmkt-select"></select>
       </div>
       <div id="spuStarLegend" class="star-legend-bar"></div>
       <div id="spuCatBar" class="cat-grid-noswipe"></div>
@@ -860,14 +882,14 @@
   <!-- Non-Occluding Bottom Toast (Supports Undo Delete) -->
   <div id="toast" class="toast"></div>
 
-  <script src="./currencies.js?v=3.2"></script>
-  <script src="./global-countries.js?v=3.2"></script>
-  <script src="./engine.js?v=3.2"></script>
-  <script src="./preloaded-catalog.js?v=3.2"></script>
-  <script src="./deal-engine.js?v=3.2"></script>
-  <script src="./valuechain-engine.js?v=3.2"></script>
-  <script src="./app.js?v=3.2"></script>
-  <script src="./deal-ui.js?v=3.2"></script>
-  <script src="./valuechain-ui.js?v=3.2"></script>
+  <script src="./currencies.js?v=3.3"></script>
+  <script src="./global-countries.js?v=3.3"></script>
+  <script src="./engine.js?v=3.3"></script>
+  <script src="./preloaded-catalog.js?v=3.3"></script>
+  <script src="./deal-engine.js?v=3.3"></script>
+  <script src="./valuechain-engine.js?v=3.3"></script>
+  <script src="./app.js?v=3.3"></script>
+  <script src="./deal-ui.js?v=3.3"></script>
+  <script src="./valuechain-ui.js?v=3.3"></script>
 </body>
 </html>

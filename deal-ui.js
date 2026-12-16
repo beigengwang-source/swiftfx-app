@@ -53,6 +53,9 @@
   } = window.FXEngine;
 
   const {
+    DEFAULT_PRICE_MARKETS,
+    getPriceMarketMeta,
+    resolveProductCountryPrice,
     COUNTRY_CHANNEL_PRESETS,
     calculateKolDeal,
     calculateKolDealLite,
@@ -80,6 +83,9 @@
     selectedTitle: "请先解锁或选择产品系列",
     selectedSub: "点此从 SPU 产品库中检索带入",
     selectedCode: "DEMO-01",
+    selectedSpuIdx: null,
+    selectedPmId: null,
+    costSourceMarket: "auto", // "auto" (follow operating country Pro Max) | marketCode ("VN","CN","US"...) | "ALL" | "PM_BENCH" | "custom"
     selectedCnTier: 0,
     selectedCTiers: {},
     selectedGuardRef: 95,
@@ -107,6 +113,7 @@
     // SPU Picker state
     pickerCat: "hot",
     pickerQuery: "",
+    pickerPriceMarket: "auto",
     expandedSpuIdx: null,
     // Update Modal tab
     updateTab: "cloud"
@@ -157,6 +164,10 @@
     dEls.selectedStarRow = document.getElementById("selectedStarRow");
     dEls.spuSubText = document.getElementById("spuSubText");
     dEls.costFieldWrap = document.getElementById("costFieldWrap");
+    dEls.dealCostSourceWrap = document.getElementById("dealCostSourceWrap");
+    dEls.dealCostSourceSelect = document.getElementById("dealCostSourceSelect");
+    dEls.dealResetAutoCostBtn = document.getElementById("dealResetAutoCostBtn");
+    dEls.dealCostSourceBadge = document.getElementById("dealCostSourceBadge");
     dEls.costCnyInput = document.getElementById("costCnyInput");
     dEls.costLocalHint = document.getElementById("costLocalHint");
 
@@ -207,6 +218,8 @@
     dEls.spuModal = document.getElementById("spuModal");
     dEls.closeSpuModal = document.getElementById("closeSpuModal");
     dEls.spuSearchInput = document.getElementById("spuSearchInput");
+    dEls.spuPriceMarketBar = document.getElementById("spuPriceMarketBar");
+    dEls.spuPriceMarketSelect = document.getElementById("spuPriceMarketSelect");
     dEls.spuStarLegend = document.getElementById("spuStarLegend");
     dEls.spuCatBar = document.getElementById("spuCatBar");
     dEls.spuListContainer = document.getElementById("spuListContainer");
@@ -282,6 +295,226 @@
       .join("");
   }
 
+  function getCatalogPriceMarkets() {
+    if (dealState.catalog && Array.isArray(dealState.catalog.priceMarkets) && dealState.catalog.priceMarkets.length > 0) {
+      return dealState.catalog.priceMarkets;
+    }
+    return DEFAULT_PRICE_MARKETS;
+  }
+
+  function findBoundCatalogItem(spuIdx, pmId, code, title) {
+    const cat = dealState.catalog;
+    if (!cat || !isFullAccess()) return null;
+    if (pmId) {
+      const pm = (cat.pmSeries || []).find((x) => x.id === pmId);
+      if (pm) return { kind: "pm", item: pm };
+    }
+    if (spuIdx !== null && spuIdx !== undefined && spuIdx !== "" && Number.isFinite(Number(spuIdx))) {
+      const s = (cat.spuList || [])[Number(spuIdx)];
+      if (s) return { kind: "spu", item: s };
+    }
+    if (code && /^PM-\d+$/.test(String(code))) {
+      const pm = (cat.pmSeries || []).find((x) => x.id === code);
+      if (pm) return { kind: "pm", item: pm };
+    }
+    if (title) {
+      const cleanT = String(title).trim();
+      const sByName = (cat.spuList || []).find((s) => s.name === cleanT || s.rawName === cleanT);
+      if (sByName) return { kind: "spu", item: sByName };
+      const pmByName = (cat.pmSeries || []).find((x) => x.name === cleanT);
+      if (pmByName) return { kind: "pm", item: pmByName };
+    }
+    if (code && code !== "DEMO-01") {
+      const sByRep = (cat.spuList || []).find((s) => s.repSku === code);
+      if (sByRep) return { kind: "spu", item: sByRep };
+      const skuHit = (cat.skus || []).find((r) => r[0] === code);
+      if (skuHit && (cat.spuList || [])[skuHit[2]]) {
+        return { kind: "spu", item: cat.spuList[skuHit[2]] };
+      }
+    }
+    return null;
+  }
+
+  function buildCostSourceSelectHtml(boundWrap, operatingCountryCode, currentSourceMarket, currentCostStr) {
+    const opInfo = getGlobalCountry(operatingCountryCode) || getCurrentCountryInfo();
+    const src = currentSourceMarket || "auto";
+    const item = boundWrap ? boundWrap.item : null;
+    const cPrices = (item && item.cPrices) || {};
+    const markets = getCatalogPriceMarkets();
+
+    let html = "";
+    const autoRes = item ? resolveProductCountryPrice(item, opInfo.code, "auto") : null;
+    const autoLabel = autoRes
+      ? autoRes.isExactCountry
+        ? `📍 跟随所在国 (${autoRes.matchedMarketFlag}${autoRes.matchedMarketName} · ${autoRes.model} · ¥${autoRes.price.toFixed(2)})`
+        : `📍 跟随所在国 (${opInfo.flag}${opInfo.name} → ${autoRes.matchedMarketFlag}${autoRes.matchedMarketName} · ¥${autoRes.price.toFixed(2)})`
+      : `📍 跟随所在国 (${opInfo.flag}${opInfo.name} · 默认带出 Pro Max 结算价)`;
+
+    html += `<option value="auto" ${src === "auto" ? "selected" : ""}>${escapeHtml(autoLabel)}</option>`;
+
+    if (src === "custom") {
+      const cTxt = currentCostStr ? `¥${currentCostStr}` : "自定义";
+      html += `<option value="custom" selected>✏️ 当前手填 / 指定单品结算价 (${escapeHtml(cTxt)})</option>`;
+    }
+
+    if (item && (item.pmBenchmarkPrice || (boundWrap && boundWrap.kind === "pm" && item.price))) {
+      const bp = Number(item.pmBenchmarkPrice || item.price);
+      html += `<option value="PM_BENCH" ${src === "PM_BENCH" ? "selected" : ""}>⭐ 产品立项基准价 — ¥${bp.toFixed(2)}</option>`;
+    }
+
+    if (item) {
+      const availByGroup = {};
+      const unavailList = [];
+      for (const m of markets) {
+        const b = cPrices[m.code];
+        if (b && Number(b.p) > 0) {
+          const g = m.group || "可选国家/区域结算价";
+          if (!availByGroup[g]) availByGroup[g] = [];
+          availByGroup[g].push({ m, b });
+        } else {
+          unavailList.push(m);
+        }
+      }
+
+      for (const [gName, entries] of Object.entries(availByGroup)) {
+        html += `<optgroup label="✅ ${escapeHtml(gName)} (可选该款 Pro Max 结算价)">`;
+        for (const { m, b } of entries) {
+          const mTag = b.m || (b.pm ? "Pro Max" : "标准");
+          const lbl = `${m.flag} ${m.name} — ¥${Number(b.p).toFixed(2)} (${mTag} · ${b.n}款)`;
+          html += `<option value="${m.code}" ${src === m.code ? "selected" : ""}>${escapeHtml(lbl)}</option>`;
+        }
+        html += `</optgroup>`;
+      }
+
+      const allP = Number(item.medP || item.repPrice || item.price || 0);
+      if (allP > 0) {
+        const allM = item.defModel || (item.isPM ? "Pro Max" : "标准");
+        html += `<optgroup label="📊 全库汇总基准">`;
+        html += `<option value="ALL" ${src === "ALL" ? "selected" : ""}>📊 全库全国家基准 — ¥${allP.toFixed(2)} (${escapeHtml(allM)} · ${item.count || 1}款)</option>`;
+        html += `</optgroup>`;
+      }
+
+      if (unavailList.length > 0) {
+        html += `<optgroup label="⚪ 该系列暂无独立建档的国家 (选后自动回退区域/通用)">`;
+        for (const m of unavailList) {
+          html += `<option value="${m.code}" ${src === m.code ? "selected" : ""}>${m.flag} ${escapeHtml(m.name)}（该款暂无独立码）</option>`;
+        }
+        html += `</optgroup>`;
+      }
+    } else {
+      const byGroup = {};
+      for (const m of markets) {
+        const g = m.group || "可选国家/区域";
+        if (!byGroup[g]) byGroup[g] = [];
+        byGroup[g].push(m);
+      }
+      for (const [gName, list] of Object.entries(byGroup)) {
+        html += `<optgroup label="${escapeHtml(gName)}">`;
+        for (const m of list) {
+          html += `<option value="${m.code}" ${src === m.code ? "selected" : ""}>${m.flag} ${escapeHtml(m.name)}结算价</option>`;
+        }
+        html += `</optgroup>`;
+      }
+      html += `<option value="ALL" ${src === "ALL" ? "selected" : ""}>📊 全库全国家基准结算价</option>`;
+    }
+
+    return html;
+  }
+
+  function buildPickerMarketSelectHtml(operatingCountryCode, currentPickerMarket) {
+    const opInfo = getGlobalCountry(operatingCountryCode) || getCurrentCountryInfo();
+    const pmkt = currentPickerMarket || "auto";
+    const markets = getCatalogPriceMarkets();
+    let html = `<option value="auto" ${pmkt === "auto" ? "selected" : ""}>📍 跟随所在国家（${opInfo.flag} ${escapeHtml(opInfo.name)} · 默认 Pro Max）</option>`;
+    const byGroup = {};
+    for (const m of markets) {
+      const g = m.group || "其他国家/区域";
+      if (!byGroup[g]) byGroup[g] = [];
+      byGroup[g].push(m);
+    }
+    for (const [gName, list] of Object.entries(byGroup)) {
+      html += `<optgroup label="${escapeHtml(gName)}">`;
+      for (const m of list) {
+        html += `<option value="${m.code}" ${pmkt === m.code ? "selected" : ""}>${m.flag} 按【${escapeHtml(m.name)}】结算价查看并带入 (默认 Pro Max)</option>`;
+      }
+      html += `</optgroup>`;
+    }
+    html += `<option value="ALL" ${pmkt === "ALL" ? "selected" : ""}>📊 按【全库全国家基准】查看并带入 (默认 Pro Max)</option>`;
+    return html;
+  }
+
+  function formatCostSourceBadgeInfo(boundWrap, operatingCountryCode, sourceMarket, currentCostStr) {
+    const opInfo = getGlobalCountry(operatingCountryCode) || getCurrentCountryInfo();
+    const src = sourceMarket || "auto";
+    if (!boundWrap || !boundWrap.item) {
+      return {
+        text: `当前尚未绑定具体 SPU；点上方「🔍 选 SPU」将默认带出 ${opInfo.flag}${opInfo.name} Pro Max 结算价`,
+        cls: "cost-source-hint",
+        showReset: src !== "auto"
+      };
+    }
+    if (src === "custom") {
+      return {
+        text: `✏️ 当前为手填算式或指定单条 SKU 结算价（¥${currentCostStr || "--"}）；点右上角「↺ 回所在国」可恢复 ${opInfo.flag}${opInfo.name} Pro Max 默认价`,
+        cls: "cost-source-hint override",
+        showReset: true
+      };
+    }
+    const res = resolveProductCountryPrice(boundWrap.item, opInfo.code, src);
+    if (!res) {
+      return { text: "可手填结算价或切换其他国家版本", cls: "cost-source-hint", showReset: src !== "auto" };
+    }
+    const rangePart = res.min !== res.max ? ` · 该国区间 ¥${res.min.toFixed(2)}~¥${res.max.toFixed(2)}` : "";
+    const skuPart = res.sku ? ` · 代表码 ${res.sku}` : "";
+    if (res.fallbackFromUnavailable) {
+      const reqMeta = getPriceMarketMeta(res.fallbackFromUnavailable);
+      return {
+        text: `ℹ️ 【${reqMeta.flag}${reqMeta.name}】暂无该系列独立码，已自动回退采用【${res.matchedMarketFlag}${res.matchedMarketName} · ${res.model}】¥${res.price.toFixed(2)}${skuPart}`,
+        cls: "cost-source-hint override",
+        showReset: src !== "auto"
+      };
+    }
+    if (src !== "auto" && res.matchedMarketCode !== opInfo.code) {
+      return {
+        text: `🔀 跨国选用【${res.matchedMarketFlag}${res.matchedMarketName} · ${res.model}】结算价 ¥${res.price.toFixed(2)}（当前经营国：${opInfo.flag}${opInfo.name}${rangePart}）`,
+        cls: "cost-source-hint override",
+        showReset: true
+      };
+    }
+    if (res.isExactCountry) {
+      return {
+        text: `📍 已默认带出所在国【${res.matchedMarketFlag}${res.matchedMarketName} · ${res.model}】结算价 ¥${res.price.toFixed(2)}（共 ${res.count} 款${rangePart}${skuPart}）`,
+        cls: "cost-source-hint exact",
+        showReset: src !== "auto"
+      };
+    }
+    return {
+      text: `🌐 ${opInfo.flag}${opInfo.name}暂无该款独立国别码，已自动带出【${res.matchedMarketFlag}${res.matchedMarketName} · ${res.model}】结算价 ¥${res.price.toFixed(2)}${skuPart}（可在上方切换其他国家）`,
+      cls: "cost-source-hint",
+      showReset: src !== "auto"
+    };
+  }
+
+  function refreshDealBoundCostForCountryOrSource() {
+    if (!isFullAccess()) return;
+    if (dealState.costSourceMarket === "custom") return;
+    const bound = findBoundCatalogItem(
+      dealState.selectedSpuIdx,
+      dealState.selectedPmId,
+      dealState.selectedCode,
+      dealState.selectedTitle
+    );
+    if (!bound) return;
+    if (bound.kind === "spu") dealState.selectedSpuIdx = bound.item.idx;
+    if (bound.kind === "pm") dealState.selectedPmId = bound.item.id;
+    const res = resolveProductCountryPrice(bound.item, dealState.countryCode, dealState.costSourceMarket);
+    if (res && res.price > 0) {
+      dealState.costCny = String(res.price);
+      if (res.sku) dealState.selectedCode = res.sku;
+      dealState.selectedSub = `${bound.item.cat} · ${res.matchedMarketFlag}${res.matchedMarketName} (${res.model})${res.sku ? " · " + res.sku : ""}`;
+    }
+  }
+
   function applyCountryInDeal(newCountryCode, fromExternalSync) {
     const cObj = getGlobalCountry(newCountryCode);
     if (!cObj) return;
@@ -331,6 +564,9 @@
     } else {
       dealState.flatFeeExpr = String(cObj.defaultFlatFeeLocal || 300);
     }
+
+    // Auto-update settlement price to the newly selected country's Pro Max price (unless user locked another country or custom cost!)
+    refreshDealBoundCostForCountryOrSource();
 
     saveDealForm();
     renderDealAll();
@@ -424,6 +660,9 @@
           selectedTitle: dealState.selectedTitle,
           selectedSub: dealState.selectedSub,
           selectedCode: dealState.selectedCode,
+          selectedSpuIdx: dealState.selectedSpuIdx,
+          selectedPmId: dealState.selectedPmId,
+          costSourceMarket: isFullAccess() ? dealState.costSourceMarket : "auto",
           selectedCnTier: dealState.selectedCnTier,
           selectedCTiers: dealState.selectedCTiers,
           selectedGuardRef: dealState.selectedGuardRef,
@@ -460,17 +699,27 @@
         (cat.spuList || [])[0];
       if (topSpu) {
         dealState.selectedTitle = topSpu.name;
-        dealState.selectedSub = `${topSpu.cat} · 主力系列`;
-        dealState.selectedCode = topSpu.repSku || `SPU-${topSpu.idx}`;
+        dealState.selectedSpuIdx = topSpu.idx;
+        dealState.selectedPmId = null;
+        dealState.costSourceMarket = "auto";
         dealState.selectedCnTier = topSpu.cnTier || 0;
         dealState.selectedCTiers = topSpu.cTiers || {};
         if (cat.accessRole === "lite") {
+          dealState.selectedSub = `${topSpu.cat} · 主力系列`;
+          dealState.selectedCode = topSpu.repSku || `SPU-${topSpu.idx}`;
           dealState.selectedGuardRef = topSpu.guardRef || 95;
           dealState.costCny = "";
         } else {
-          dealState.costCny = String(topSpu.medP || topSpu.repPrice || 85);
+          const res = resolveProductCountryPrice(topSpu, dealState.countryCode, "auto");
+          dealState.costCny = String((res && res.price) || topSpu.medP || topSpu.repPrice || 85);
+          dealState.selectedCode = (res && res.sku) || topSpu.repSku || `SPU-${topSpu.idx}`;
+          dealState.selectedSub = res
+            ? `${topSpu.cat} · ${res.matchedMarketFlag}${res.matchedMarketName} (${res.model}) · ${dealState.selectedCode}`
+            : `${topSpu.cat} · 主力系列`;
         }
       }
+    } else if (cat.accessRole !== "lite") {
+      refreshDealBoundCostForCountryOrSource();
     }
   }
 
@@ -834,8 +1083,37 @@
       );
     }
 
-    if (isFullAccess() && document.activeElement !== dEls.costCnyInput) {
-      dEls.costCnyInput.value = dealState.costCny;
+    if (isFullAccess()) {
+      if (document.activeElement !== dEls.costCnyInput) {
+        dEls.costCnyInput.value = dealState.costCny;
+      }
+      const bound = findBoundCatalogItem(
+        dealState.selectedSpuIdx,
+        dealState.selectedPmId,
+        dealState.selectedCode,
+        dealState.selectedTitle
+      );
+      if (dEls.dealCostSourceSelect) {
+        dEls.dealCostSourceSelect.innerHTML = buildCostSourceSelectHtml(
+          bound,
+          dealState.countryCode,
+          dealState.costSourceMarket,
+          dealState.costCny
+        );
+      }
+      const badgeInfo = formatCostSourceBadgeInfo(
+        bound,
+        dealState.countryCode,
+        dealState.costSourceMarket,
+        dealState.costCny
+      );
+      if (dEls.dealCostSourceBadge) {
+        dEls.dealCostSourceBadge.textContent = badgeInfo.text;
+        dEls.dealCostSourceBadge.className = badgeInfo.cls;
+      }
+      if (dEls.dealResetAutoCostBtn) {
+        dEls.dealResetAutoCostBtn.classList.toggle("view-hidden", !badgeInfo.showReset);
+      }
     }
     if (document.activeElement !== dEls.priceLocalInput) {
       dEls.priceLocalInput.value = dealState.priceLocalExpr;
@@ -1395,9 +1673,24 @@
 
     // Full Management Copy Card
     const sign = r.estNetProfitCny >= 0 ? "+" : "";
+    const boundForCopy = findBoundCatalogItem(
+      dealState.selectedSpuIdx,
+      dealState.selectedPmId,
+      dealState.selectedCode,
+      dealState.selectedTitle
+    );
+    const resForCopy =
+      boundForCopy && dealState.costSourceMarket !== "custom"
+        ? resolveProductCountryPrice(boundForCopy.item, cInfo.code, dealState.costSourceMarket)
+        : null;
+    const costSrcNote = resForCopy
+      ? ` [${resForCopy.matchedMarketName}·${resForCopy.model}]`
+      : dealState.costSourceMarket === "custom"
+      ? " [手填/指定SKU]"
+      : "";
     const fullLines = [
       `【KOL/直播/测品毛利与补贴共担测算卡 · ${sceneLabel}】`,
-      `• 产品：${dealState.selectedTitle}${starSuffix}（结算价 ¥${r.costCny.toFixed(2)} ≈ ${tm.symbol}${formatCurrencyAmount(r.costLocal, tm)}）`,
+      `• 产品：${dealState.selectedTitle}${starSuffix}（结算价 ¥${r.costCny.toFixed(2)}${costSrcNote} ≈ ${tm.symbol}${formatCurrencyAmount(r.costLocal, tm)}）`,
       `• 站点/汇率：${cInfo.flag} ${cInfo.name}（1 CNY = ${formatRateNumber(r.cnyToLocal)} ${r.targetCurrency} · 平台扣点 ${r.platformFeePct}% · 退取率 ${r.returnCancelPct}%）`,
       `• 日常标价：${tm.symbol}${formatCurrencyAmount(r.origPriceLocal, tm)} ${r.targetCurrency}（折 ¥${r.origPriceCny.toFixed(2)} · 含补实收倍率 ${r.pricingMultiple.toFixed(2)}x）`,
       ...(subLine ? [subLine] : []),
@@ -1425,6 +1718,10 @@
     dealState._externalPickerCtx =
       externalCtx && typeof externalCtx.onPick === "function" ? externalCtx : null;
     dealState.pickerQuery = "";
+    const initMkt = externalCtx
+      ? externalCtx.costSourceMarket || "auto"
+      : dealState.costSourceMarket || "auto";
+    dealState.pickerPriceMarket = initMkt === "custom" || initMkt === "PM_BENCH" ? "auto" : initMkt;
     dealState.expandedSpuIdx = null;
     dEls.spuSearchInput.value = "";
     renderSpuPicker();
@@ -1437,9 +1734,22 @@
     }
   }
 
-  function renderSpuRightPriceBlock(fullAllowed, minP, maxP, repLoc, tMeta) {
+  function renderSpuRightPriceBlock(fullAllowed, minP, maxP, repLoc, tMeta, priceInfo) {
     if (!fullAllowed) {
       return `<div style="font-size:0.71rem;font-weight:700;color:var(--accent);background:var(--accent-soft);padding:3px 7px;border-radius:6px;white-space:nowrap">点选测算 ROI</div>`;
+    }
+    if (priceInfo && priceInfo.price > 0) {
+      const mktBadge = `${priceInfo.matchedMarketFlag}${escapeHtml(priceInfo.matchedMarketName)} · ${escapeHtml(priceInfo.model)}`;
+      const rangeSub =
+        priceInfo.min !== priceInfo.max
+          ? `<div style="font-size:0.65rem;color:var(--text-muted)">区间 ¥${priceInfo.min.toFixed(2)}~${priceInfo.max.toFixed(2)}</div>`
+          : "";
+      return `
+        <div class="spu-price-tag">¥${priceInfo.price.toFixed(2)}</div>
+        <div style="font-size:0.66rem;font-weight:700;color:${priceInfo.isExactCountry ? "var(--accent)" : "var(--text-secondary)"}">${mktBadge}</div>
+        ${repLoc > 0 ? `<div style="font-size:0.66rem;color:var(--text-muted)">≈ ${tMeta.symbol}${formatCurrencyAmount(repLoc, tMeta)}</div>` : ""}
+        ${rangeSub}
+      `;
     }
     const rangeStr =
       minP !== null && minP !== undefined
@@ -1467,6 +1777,13 @@
         }
       : getCurrentCountryInfo();
     const hasLocalRanking = Array.isArray(cat.rankedCountries) && cat.rankedCountries.includes(cInfo.code);
+
+    if (dEls.spuPriceMarketBar && dEls.spuPriceMarketSelect) {
+      dEls.spuPriceMarketBar.classList.toggle("view-hidden", !fullAllowed);
+      if (fullAllowed) {
+        dEls.spuPriceMarketSelect.innerHTML = buildPickerMarketSelectHtml(cInfo.code, dealState.pickerPriceMarket);
+      }
+    }
 
     // Legend bar
     if (dEls.spuStarLegend) {
@@ -1539,14 +1856,30 @@
       }
 
       const spuArr = cat.spuList || [];
-      for (let i = 0; i < (cat.skus || []).length && shown < 65; i++) {
-        const [sku, name, sIdx, valOrGuard] = cat.skus[i];
+      const activeSearchMkt = dealState.pickerPriceMarket === "auto" ? cInfo.code : dealState.pickerPriceMarket;
+      const matchedSkus = [];
+      for (let i = 0; i < (cat.skus || []).length; i++) {
+        const row = cat.skus[i];
+        const [sku, name, sIdx, valOrGuard, k3Mkt, opMktsStr, isPmFlag, modelLbl] = row;
         const parentSpu = spuArr[sIdx] || {};
         const serName = parentSpu.name || "";
-        const hay = `${sku} ${name} ${serName}`.toLowerCase();
+        const hay = `${sku} ${name} ${serName} ${k3Mkt || ""} ${modelLbl || ""}`.toLowerCase();
         if (!matchFn(hay)) continue;
+        const opList = opMktsStr ? String(opMktsStr).split(",") : [];
+        const isTargetMkt = activeSearchMkt !== "ALL" && (k3Mkt === activeSearchMkt || opList.includes(activeSearchMkt));
+        matchedSkus.push({ row, parentSpu, serName, isTargetMkt, isPm: Boolean(isPmFlag) });
+        if (matchedSkus.length >= 260) break;
+      }
+      matchedSkus.sort((a, b) => (Number(b.isTargetMkt) - Number(a.isTargetMkt)) || (Number(b.isPm) - Number(a.isPm)));
 
+      for (let i = 0; i < matchedSkus.length && shown < 70; i++) {
+        const { row, parentSpu, serName } = matchedSkus[i];
+        const [sku, name, sIdx, valOrGuard, k3Mkt, opMktsStr, isPmFlag, modelLbl] = row;
         const starsHtml = renderStarBadgesHtml(parentSpu.cnTier, parentSpu.cTiers, cInfo);
+        const mMeta = fullAllowed && k3Mkt ? getPriceMarketMeta(k3Mkt) : null;
+        const mktTagHtml = fullAllowed && mMeta
+          ? `<span class="sku-mkt-tag">${mMeta.flag}${escapeHtml(mMeta.name)}</span>${isPmFlag ? `<span class="sku-mkt-tag pm-gold">${escapeHtml(modelLbl || "Pro Max")}</span>` : ""}`
+          : "";
         const rightHtml = fullAllowed
           ? valOrGuard > 0
             ? `<div class="spu-price-tag">¥${Number(valOrGuard).toFixed(2)}</div>
@@ -1558,7 +1891,7 @@
           <div class="spu-item-card" data-pick-sku="${escapeHtml(sku)}" data-pick-name="${escapeHtml(name)}" data-pick-ser="${escapeHtml(serName)}" data-pick-val="${valOrGuard > 0 ? valOrGuard : ""}" data-pick-spu-idx="${sIdx}">
             <div class="spu-item-head">
               <div style="min-width:0;flex:1">
-                <div style="font-weight:700;font-size:0.82rem;word-break:break-word;line-height:1.36">${escapeHtml(name)}</div>
+                <div style="font-weight:700;font-size:0.82rem;word-break:break-word;line-height:1.36">${mktTagHtml}${escapeHtml(name)}</div>
                 ${starsHtml ? `<div class="star-badges-row">${starsHtml}</div>` : ""}
                 <div style="font-size:0.7rem;color:var(--text-muted);margin-top:2px">SKU: ${escapeHtml(sku)}</div>
               </div>
@@ -1579,17 +1912,19 @@
       dEls.spuListContainer.innerHTML = cat.pmSeries
         .map((pm) => {
           const starsHtml = renderStarBadgesHtml(pm.cnTier, pm.cTiers, cInfo);
-          const loc = fullAllowed && pm.price ? pm.price * cnyToLoc : 0;
+          const pmPriceInfo = fullAllowed ? resolveProductCountryPrice(pm, cInfo.code, dealState.pickerPriceMarket) : null;
+          const effPrice = pmPriceInfo ? pmPriceInfo.price : pm.price;
+          const loc = fullAllowed && effPrice ? effPrice * cnyToLoc : 0;
           return `
             <div class="spu-item-card" data-pick-pm="${pm.id}">
               <div class="spu-item-head">
                 <div style="min-width:0;flex:1">
                   <div style="font-weight:700;font-size:0.86rem;line-height:1.35">${escapeHtml(pm.name)}</div>
                   ${starsHtml ? `<div class="star-badges-row">${starsHtml}</div>` : ""}
-                  <div style="font-size:0.72rem;color:var(--text-muted);margin-top:2px">${escapeHtml(pm.cat || "")}${fullAllowed && pm.spec ? " · " + escapeHtml(pm.spec) : ""}</div>
+                  <div style="font-size:0.72rem;color:var(--text-muted);margin-top:2px">${escapeHtml(pm.cat || "")}${fullAllowed && pm.spec ? " · 立项基准: " + escapeHtml(pm.spec) : ""}</div>
                 </div>
                 <div style="text-align:right;flex-shrink:0">
-                  ${renderSpuRightPriceBlock(fullAllowed, pm.price, pm.price, loc, tMeta)}
+                  ${renderSpuRightPriceBlock(fullAllowed, effPrice, effPrice, loc, tMeta, pmPriceInfo)}
                 </div>
               </div>
             </div>
@@ -1625,20 +1960,45 @@
       .map((spu) => {
         const isExp = dealState.expandedSpuIdx === spu.idx;
         const starsHtml = renderStarBadgesHtml(spu.cnTier, spu.cTiers, cInfo);
-        const repLoc = fullAllowed && spu.repPrice ? spu.repPrice * cnyToLoc : 0;
+        const pInfo = fullAllowed ? resolveProductCountryPrice(spu, cInfo.code, dealState.pickerPriceMarket) : null;
+        const effRepPrice = pInfo ? pInfo.price : spu.repPrice;
+        const repLoc = fullAllowed && effRepPrice ? effRepPrice * cnyToLoc : 0;
 
         let subSkusHtml = "";
         if (isExp) {
-          const childSkus = (cat.skus || []).filter((r) => r[2] === spu.idx).slice(0, 50);
-          const repVal = fullAllowed ? (spu.medP || spu.repPrice || "") : (spu.guardRef || "");
+          const targetMktCode = pInfo ? pInfo.matchedMarketCode : cInfo.code;
+          const allChildSkus = (cat.skus || []).filter((r) => r[2] === spu.idx);
+          const sortedChildren = allChildSkus.slice().sort((a, b) => {
+            const aOps = a[5] ? String(a[5]).split(",") : [];
+            const bOps = b[5] ? String(b[5]).split(",") : [];
+            const aMatch = targetMktCode !== "ALL" && (a[4] === targetMktCode || aOps.includes(targetMktCode)) ? 1 : 0;
+            const bMatch = targetMktCode !== "ALL" && (b[4] === targetMktCode || bOps.includes(targetMktCode)) ? 1 : 0;
+            if (bMatch !== aMatch) return bMatch - aMatch;
+            const aPm = a[6] ? 1 : 0;
+            const bPm = b[6] ? 1 : 0;
+            if (bPm !== aPm) return bPm - aPm;
+            return 0;
+          });
+          const childSkus = sortedChildren.slice(0, 60);
+          const repVal = fullAllowed ? (pInfo ? pInfo.price : (spu.medP || spu.repPrice || "")) : (spu.guardRef || "");
+          const seriesBtnDesc = fullAllowed && pInfo
+            ? `⚡ 直接选定该 SPU 系列（默认 ${pInfo.matchedMarketFlag}${escapeHtml(pInfo.matchedMarketName)} · ${escapeHtml(pInfo.model)}）`
+            : "⚡ 直接选定该 SPU 系列测算";
           subSkusHtml = `
             <div class="sku-sublist">
-              <button class="sku-row-btn" style="border-color:var(--accent);background:var(--accent-soft)" data-pick-sku="${escapeHtml(spu.repSku)}" data-pick-name="${escapeHtml(spu.name)}" data-pick-ser="${escapeHtml(spu.cat)}" data-pick-val="${repVal}" data-pick-spu-idx="${spu.idx}" type="button">
-                <span class="sku-row-title"><strong>⚡ 直接选定该 SPU 系列测算</strong></span>
-                <strong style="color:var(--accent);flex-shrink:0">${fullAllowed ? "¥" + Number(spu.medP || spu.repPrice || 0).toFixed(2) : "带入 →"}</strong>
+              <button class="sku-row-btn" style="border-color:var(--accent);background:var(--accent-soft)" data-pick-spu-series="${spu.idx}" data-pick-val="${repVal}" type="button">
+                <span class="sku-row-title"><strong>${seriesBtnDesc}</strong></span>
+                <strong style="color:var(--accent);flex-shrink:0">${fullAllowed ? "¥" + Number(repVal || 0).toFixed(2) : "带入 →"}</strong>
               </button>
               ${childSkus
-                .map(([sku, name, _, valOrGuard]) => {
+                .map((row) => {
+                  const [sku, name, _, valOrGuard, k3Mkt, opMktsStr, isPmFlag, modelLbl] = row;
+                  const opList = opMktsStr ? String(opMktsStr).split(",") : [];
+                  const isLocHit = targetMktCode !== "ALL" && (k3Mkt === targetMktCode || opList.includes(targetMktCode));
+                  const mMeta = fullAllowed && k3Mkt ? getPriceMarketMeta(k3Mkt) : null;
+                  const tagHtml = fullAllowed && mMeta
+                    ? `<span class="sku-mkt-tag">${isLocHit && targetMktCode !== k3Mkt ? getPriceMarketMeta(targetMktCode).flag + escapeHtml(getPriceMarketMeta(targetMktCode).name) + "在用" : mMeta.flag + escapeHtml(mMeta.name)}</span>${isPmFlag ? `<span class="sku-mkt-tag pm-gold">${escapeHtml(modelLbl || "Pro Max")}</span>` : ""}`
+                    : "";
                   const rightPrice = fullAllowed
                     ? valOrGuard > 0
                       ? `¥${Number(valOrGuard).toFixed(2)}`
@@ -1648,7 +2008,7 @@
                     : "缺基准";
                   return `
                     <button class="sku-row-btn" data-pick-sku="${escapeHtml(sku)}" data-pick-name="${escapeHtml(name)}" data-pick-ser="${escapeHtml(spu.name)}" data-pick-val="${valOrGuard > 0 ? valOrGuard : ""}" data-pick-spu-idx="${spu.idx}" type="button">
-                      <span class="sku-row-title">${escapeHtml(name)} <span style="color:var(--text-muted)">(${escapeHtml(sku)})</span></span>
+                      <span class="sku-row-title">${tagHtml}${escapeHtml(name)} <span style="color:var(--text-muted)">(${escapeHtml(sku)})</span></span>
                       <strong style="flex-shrink:0;color:${valOrGuard > 0 ? "var(--accent)" : "var(--amber)"}">${rightPrice}</strong>
                     </button>
                   `;
@@ -1658,16 +2018,17 @@
           `;
         }
 
+        const mktCount = spu.cPrices ? Object.keys(spu.cPrices).length : 0;
         return `
           <div class="spu-item-card ${isExp ? "expanded" : ""}" data-spu-card="${spu.idx}">
             <div class="spu-item-head" data-toggle-spu="${spu.idx}">
               <div style="min-width:0;flex:1">
                 <div style="font-weight:700;font-size:0.86rem;line-height:1.35;word-break:break-word">${escapeHtml(spu.name)}</div>
                 ${starsHtml ? `<div class="star-badges-row">${starsHtml}</div>` : ""}
-                <div style="font-size:0.71rem;color:var(--text-muted);margin-top:3px">${escapeHtml(spu.cat)} · ${spu.count} 款规格 · ${isExp ? "▲ 收起" : "▼ 展开具体机型"}</div>
+                <div style="font-size:0.71rem;color:var(--text-muted);margin-top:3px">${escapeHtml(spu.cat)} · ${spu.count} 款规格${fullAllowed && mktCount > 0 ? ` · 覆盖 ${mktCount} 国/区域` : ""} · ${isExp ? "▲ 收起" : "▼ 展开各国家/机型"}</div>
               </div>
               <div style="text-align:right;flex-shrink:0">
-                ${renderSpuRightPriceBlock(fullAllowed, spu.minP, spu.maxP, repLoc, tMeta)}
+                ${renderSpuRightPriceBlock(fullAllowed, spu.minP, spu.maxP, repLoc, tMeta, pInfo)}
               </div>
             </div>
             ${subSkusHtml}
@@ -1677,10 +2038,11 @@
       .join("");
   }
 
-  function applyPickedProduct(title, sub, code, valOrGuard, cnTier, cTiers) {
+  function applyPickedProduct(title, sub, code, valOrGuard, cnTier, cTiers, pickMeta) {
     if (document.activeElement && typeof document.activeElement.blur === "function") {
       document.activeElement.blur();
     }
+    const meta = pickMeta || {};
 
     if (dealState._externalPickerCtx && typeof dealState._externalPickerCtx.onPick === "function") {
       const cb = dealState._externalPickerCtx.onPick;
@@ -1696,7 +2058,10 @@
         code,
         costCny: costStr,
         cnTier: cnTier || 0,
-        cTiers: cTiers || {}
+        cTiers: cTiers || {},
+        spuIdx: meta.spuIdx !== undefined ? meta.spuIdx : null,
+        pmId: meta.pmId || null,
+        costSourceMarket: meta.costSourceMarket || "auto"
       });
       return;
     }
@@ -1704,11 +2069,17 @@
     dealState.selectedTitle = title;
     dealState.selectedSub = sub;
     dealState.selectedCode = code;
+    dealState.selectedSpuIdx = meta.spuIdx !== undefined ? meta.spuIdx : null;
+    dealState.selectedPmId = meta.pmId || null;
+    dealState.costSourceMarket = meta.costSourceMarket || "auto";
     dealState.selectedCnTier = cnTier || 0;
     dealState.selectedCTiers = cTiers || {};
 
     if (isFullAccess()) {
       dealState.costCny = valOrGuard !== "" && valOrGuard !== null && Number(valOrGuard) > 0 ? String(Number(valOrGuard)) : "";
+      if (dealState.costSourceMarket !== "custom") {
+        refreshDealBoundCostForCountryOrSource();
+      }
     } else {
       dealState.selectedGuardRef = Number(valOrGuard) > 0 ? Number(valOrGuard) : 0;
       dealState.costCny = "";
@@ -1722,7 +2093,7 @@
       if (!dealState.costCny) {
         window.SwiftFXApp.showToast("该编码暂无财务结算价，请手填预估人民币结算价");
       } else {
-        window.SwiftFXApp.showToast(`已选：${title}（¥${dealState.costCny}）`);
+        window.SwiftFXApp.showToast(`已带入：${title}（¥${dealState.costCny}）`);
       }
     } else {
       window.SwiftFXApp.showToast(`已选：${title}`);
@@ -1808,7 +2179,7 @@
           </button>
         `
         }
-        <button id="btnForceUiUpgrade" class="small-btn" style="width:100%;margin-top:9px;padding:8px">⚡ 清理旧缓存并刷新到最新高清界面 (v3.2)</button>
+        <button id="btnForceUiUpgrade" class="small-btn" style="width:100%;margin-top:9px;padding:8px">⚡ 清理旧缓存并刷新到最新高清界面 (v3.3)</button>
       `;
 
       const forceBtn = document.getElementById("btnForceUiUpgrade");
@@ -2140,7 +2511,46 @@
       });
     }
 
-    bindLiveField(dEls.costCnyInput, "costCny");
+    dEls.costCnyInput.addEventListener("input", (e) => {
+      dealState.costCny = e.target.value;
+      dealState.costSourceMarket = "custom";
+      saveDealForm();
+      syncFormInputsFromState();
+      evaluateDealAndRender();
+    });
+    if (dEls.dealCostSourceSelect) {
+      dEls.dealCostSourceSelect.addEventListener("change", (e) => {
+        const nextSrc = e.target.value;
+        dealState.costSourceMarket = nextSrc;
+        const bound = findBoundCatalogItem(
+          dealState.selectedSpuIdx,
+          dealState.selectedPmId,
+          dealState.selectedCode,
+          dealState.selectedTitle
+        );
+        if (bound && nextSrc !== "custom") {
+          refreshDealBoundCostForCountryOrSource();
+          saveDealForm();
+          renderDealAll();
+          const res = resolveProductCountryPrice(bound.item, dealState.countryCode, nextSrc);
+          if (res) {
+            window.SwiftFXApp.showToast(`结算价已切至：${res.matchedMarketFlag}${res.matchedMarketName} · ${res.model} (¥${res.price.toFixed(2)})`);
+          }
+        } else if (!bound && nextSrc !== "custom") {
+          saveDealForm();
+          openSpuPicker(null);
+        }
+      });
+    }
+    if (dEls.dealResetAutoCostBtn) {
+      dEls.dealResetAutoCostBtn.addEventListener("click", () => {
+        dealState.costSourceMarket = "auto";
+        refreshDealBoundCostForCountryOrSource();
+        saveDealForm();
+        renderDealAll();
+        window.SwiftFXApp.showToast("已恢复跟随当前所在国家 Pro Max 默认结算价");
+      });
+    }
     bindLiveField(dEls.priceLocalInput, "priceLocalExpr", "local");
     bindLiveField(dEls.priceCnyInput, "priceCnyExpr", "cny");
     bindLiveField(dEls.flatFeeInput, "flatFeeExpr");
@@ -2302,6 +2712,12 @@
       dealState.pickerQuery = e.target.value;
       renderSpuPicker();
     });
+    if (dEls.spuPriceMarketSelect) {
+      dEls.spuPriceMarketSelect.addEventListener("change", (e) => {
+        dealState.pickerPriceMarket = e.target.value;
+        renderSpuPicker();
+      });
+    }
     dEls.spuCatBar.addEventListener("click", (e) => {
       const btn = e.target.closest("[data-spu-cat]");
       if (!btn) return;
@@ -2315,8 +2731,39 @@
       if (pmCard && dealState.catalog) {
         const pm = (dealState.catalog.pmSeries || []).find((x) => x.id === pmCard.getAttribute("data-pick-pm"));
         if (pm) {
-          const val = isFullAccess() ? pm.price : pm.guardRef;
-          applyPickedProduct(pm.name, `${pm.cat}`, pm.id, val, pm.cnTier, pm.cTiers);
+          const extCtx = dealState._externalPickerCtx;
+          const opCountry = (extCtx && extCtx.countryCode) || dealState.countryCode;
+          const pInfo = isFullAccess() ? resolveProductCountryPrice(pm, opCountry, dealState.pickerPriceMarket) : null;
+          const val = isFullAccess() ? (pInfo ? pInfo.price : pm.price) : pm.guardRef;
+          const subTxt = pInfo
+            ? `${pm.cat} · ${pInfo.matchedMarketFlag}${pInfo.matchedMarketName} (${pInfo.model})`
+            : `${pm.cat}`;
+          applyPickedProduct(pm.name, subTxt, (pInfo && pInfo.sku) || pm.id, val, pm.cnTier, pm.cTiers, {
+            spuIdx: null,
+            pmId: pm.id,
+            costSourceMarket: dealState.pickerPriceMarket || "auto"
+          });
+        }
+        return;
+      }
+
+      const spuSeriesBtn = e.target.closest("[data-pick-spu-series]");
+      if (spuSeriesBtn && dealState.catalog) {
+        const sIdx = Number(spuSeriesBtn.getAttribute("data-pick-spu-series"));
+        const spu = (dealState.catalog.spuList || [])[sIdx];
+        if (spu) {
+          const extCtx = dealState._externalPickerCtx;
+          const opCountry = (extCtx && extCtx.countryCode) || dealState.countryCode;
+          const pInfo = isFullAccess() ? resolveProductCountryPrice(spu, opCountry, dealState.pickerPriceMarket) : null;
+          const val = isFullAccess() ? (pInfo ? pInfo.price : (spu.medP || spu.repPrice)) : spu.guardRef;
+          const subTxt = isFullAccess() && pInfo
+            ? `${spu.cat} · ${pInfo.matchedMarketFlag}${pInfo.matchedMarketName} (${pInfo.model})${pInfo.sku ? " · " + pInfo.sku : ""}`
+            : `${spu.cat} · 主力系列`;
+          applyPickedProduct(spu.name, subTxt, (pInfo && pInfo.sku) || spu.repSku || `SPU-${spu.idx}`, val, spu.cnTier || 0, spu.cTiers || {}, {
+            spuIdx: spu.idx,
+            pmId: null,
+            costSourceMarket: dealState.pickerPriceMarket || "auto"
+          });
         }
         return;
       }
@@ -2331,7 +2778,12 @@
           skuCard.getAttribute("data-pick-sku"),
           skuCard.getAttribute("data-pick-val"),
           parentSpu.cnTier || 0,
-          parentSpu.cTiers || {}
+          parentSpu.cTiers || {},
+          {
+            spuIdx: Number.isFinite(sIdx) ? sIdx : null,
+            pmId: null,
+            costSourceMarket: "custom"
+          }
         );
         return;
       }
@@ -2387,6 +2839,10 @@
     getCatalog: () => dealState.catalog,
     getActiveView: () => dealState.activeView,
     getCountryCode: () => dealState.countryCode,
+    findBoundCatalogItem,
+    buildCostSourceSelectHtml,
+    formatCostSourceBadgeInfo,
+    resolveProductCountryPrice,
     switchPrimaryView,
     openUpdateCenter,
     renderStarBadgesHtml,
